@@ -14,6 +14,12 @@ describe('ConnectorReturnAddressVo', () => {
   it.each([
     'https://claude.ai/api/mcp/auth_callback?code=one-time&state=xyz',
     'https://claude.com/api/mcp/auth_callback?code=one-time&state=xyz',
+    'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc?code=one-time&state=xyz',
+    'https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-abc?code=one-time&state=xyz',
+    'https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-abc?code=one-time&state=xyz',
+    'https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-abc?code=one-time&state=xyz',
+    'https://oauth-redirect-test.googleusercontent.com/r/user_bound_custom-mcp-abc?code=one-time&state=xyz',
+    'https://oauth-redirect-test.googleusercontent.com/a/user_bound_custom-mcp-abc?code=one-time&state=xyz',
   ])('接受雲端外掛的信任返回位址 %s', (candidateAddress) => {
     expect(new ConnectorReturnAddressVo(candidateAddress).address).toBe(candidateAddress)
   })
@@ -31,6 +37,16 @@ describe('ConnectorReturnAddressVo', () => {
     { reason: '信任位址帶帳號', candidateAddress: 'https://user@claude.ai/api/mcp/auth_callback?code=one-time' },
     { reason: '信任位址帶片段', candidateAddress: 'https://claude.ai/api/mcp/auth_callback#code=one-time' },
     { reason: '借信任網域當子網域的外部網站', candidateAddress: 'https://claude.ai.evil.example/api/mcp/auth_callback' },
+    { reason: '信任前綴後面沒有子路徑', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/?code=one-time' },
+    { reason: '信任前綴同網域不同路徑', candidateAddress: 'https://oauth-redirect.googleusercontent.com/other/abc?code=one-time' },
+    { reason: '信任前綴帶其他 port', candidateAddress: 'https://oauth-redirect.googleusercontent.com:8443/r/abc?code=one-time' },
+    { reason: '信任前綴改用 http', candidateAddress: 'http://oauth-redirect.googleusercontent.com/r/abc?code=one-time' },
+    { reason: '信任前綴含相對跳脫', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/../other?code=one-time' },
+    { reason: '信任前綴含編碼點號', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/%2e%2e/other?code=one-time' },
+    { reason: '信任前綴含編碼斜線', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/a%2fb?code=one-time' },
+    { reason: '信任前綴含反斜線', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/a\\b?code=one-time' },
+    { reason: '信任前綴含空白區段', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/a//b?code=one-time' },
+    { reason: '信任前綴含尾端斜線', candidateAddress: 'https://oauth-redirect.googleusercontent.com/r/abc/?code=one-time' },
     { reason: '不是位址', candidateAddress: 'not an address' },
     { reason: '空字串', candidateAddress: '' },
     { reason: '沒給', candidateAddress: undefined },

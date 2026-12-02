@@ -230,7 +230,6 @@ export function useUserSession(
     restoration.value = null
 
     if (currentRoute.path === LOGIN_PATH) {
-      redirectTo.value = null
       return
     }
 

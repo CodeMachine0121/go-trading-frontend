@@ -99,7 +99,18 @@ onMounted(() => {
   //
   // 它放在這裡而不是助手那一頁，因為抽屜在**每一個畫面**都叫得出來——
   // 只在那一頁接回去的話，重整之後停在別的畫面的人就接不回去。
-  void resumeCurrentConversation()
+  //
+  // 只在進得了操作台時才接回去：還沒登入（停在登入畫面）時打後端必然拿到 401，
+  // 反而會觸發過期登出把「登入後要回去的那一頁」（例如外掛授權頁）清掉。
+  if (mayUseConsole.value) {
+    void resumeCurrentConversation()
+  }
+})
+
+watch(mayUseConsole, (allowed, wasAllowed) => {
+  if (allowed && !wasAllowed) {
+    void resumeCurrentConversation()
+  }
 })
 
 onBeforeUnmount(() => {
