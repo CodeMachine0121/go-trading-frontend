@@ -423,14 +423,20 @@ describe('useUserSession：這一次登入在操作到一半時不算數了', ()
     expect(navigateToSpy).toHaveBeenCalledWith('/connector-authorization?request=abc')
   })
 
-  it('已經在登入畫面上時什麼都不做，不多跳一次', async () => {
+  it('已經在登入畫面上時什麼都不做，不多跳一次，也不洗掉登入後要回去的目的地', async () => {
+    userSessionApplication.signIn.mockResolvedValue(SIGNED_IN_USER)
     const session = sessionUnderTest()
     await useRouter().replace('/login')
+    session.rememberRedirectTo('/connector-authorization?request=abc')
     navigateToSpy.mockClear()
 
     await session.signOutBecauseSessionExpired()
 
     expect(navigateToSpy).not.toHaveBeenCalled()
+
+    await session.submitCredentials('james@example.com', 'correct horse', 'signIn')
+
+    expect(navigateToSpy).toHaveBeenCalledWith('/connector-authorization?request=abc')
   })
 })
 
