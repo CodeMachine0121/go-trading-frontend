@@ -1,8 +1,10 @@
 import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-proxy'
 import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
+import { BackendRequestTimeoutError } from '~/domain/errors/backend-request-timeout-error'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { SignedOutError } from '~/domain/errors/signed-out-error'
 import { CandleCoverageShortfallVo } from '~/domain/models/vo/candle-coverage-shortfall-vo'
 
@@ -57,6 +59,9 @@ const SERVER_ERROR_STATUS_FLOOR = 500
 /** 後端用這個狀態碼說「這一次沒有帶著有效的身分」。 */
 const SIGNED_OUT_STATUS = 401
 
+/** 預設的單次請求時限（30 秒）；重型端點可依後端上限各自覆寫。 */
+export const DEFAULT_REQUEST_TIMEOUT_MILLISECONDS = 30_000
+
 export type BackendRequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   query?: Record<string, string>
@@ -94,6 +99,16 @@ export type BackendRequestOptions = {
    * 它不是給後端的，所以不會跟著送出去。
    */
   background?: boolean
+  /**
+   * 呼叫端主動中止這一次請求的訊號（例如換檔、切換區間或元件卸載）。
+   * 中止後翻譯成 `RequestAbortedError`，不與超時或連線中斷混淆。
+   */
+  signal?: AbortSignal
+  /**
+   * 單次嘗試的最長等待時間（毫秒）。未指定時採預設 30 秒。
+   * 它不是給後端的，不會跟著送出去。
+   */
+  timeoutMs?: number
 }
 
 /**
@@ -151,14 +166,49 @@ export abstract class BackendApiProxy {
     mayRenew: boolean,
   ): Promise<TWire> {
     const endpoint = `${this.baseUrl}${path}`
+    const {
+      signal: callerSignal,
+      timeoutMs = DEFAULT_REQUEST_TIMEOUT_MILLISECONDS,
+      refusalMeansSignedOut = true,
+      ...fetchOptions
+    } = options
+
+    if (callerSignal?.aborted) {
+      throw new RequestAbortedError()
+    }
+
+    const attemptController = new AbortController()
+    let timedOut = false
+    const abortFromCaller = () => {
+      attemptController.abort(callerSignal?.reason)
+    }
+    callerSignal?.addEventListener('abort', abortFromCaller, { once: true })
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true
+      attemptController.abort()
+    }, timeoutMs)
 
     try {
-      return await $fetch<TWire>(endpoint, {
-        ...options,
-        headers: { ...this.identityHeaders(), ...options.headers },
-      })
+      try {
+        return await $fetch<TWire>(endpoint, {
+          ...fetchOptions,
+          headers: { ...this.identityHeaders(), ...fetchOptions.headers },
+          signal: attemptController.signal,
+        })
+      }
+      finally {
+        clearTimeout(timeoutHandle)
+        callerSignal?.removeEventListener('abort', abortFromCaller)
+      }
     }
     catch (error: unknown) {
+      if (callerSignal?.aborted) {
+        throw new RequestAbortedError({ cause: error })
+      }
+      if (timedOut) {
+        throw new BackendRequestTimeoutError(endpoint, { cause: error })
+      }
+
       // 後端有回應（不論幾百）代表它活著，只是拒絕了這次請求；連回應都沒有才是連不上。
       //
       // 注意：底層的 FetchError **一律**帶著 response 這個屬性（連不上時它的值是 undefined），
@@ -173,7 +223,7 @@ export abstract class BackendApiProxy {
           // 的拒絕：使用者要做的是重新登入。混在一般拒絕裡，畫面就會請他去修一份
           // 從來沒錯的請求。
           if (backendFailure.response.status === SIGNED_OUT_STATUS
-            && (options.refusalMeansSignedOut ?? true)) {
+            && refusalMeansSignedOut) {
             // 先試著救回來，再考慮把人趕回登入畫面。**這個順序就是這段程式的意義**：
             // 登入憑證十五分鐘就過期，續用憑證還有三十天——十六分鐘之後按一下計算
             // 就被登出，是把一件系統自己修得好的事，變成使用者的麻煩。
@@ -182,6 +232,10 @@ export abstract class BackendApiProxy {
             // 剛才那一發是因為過期才失敗的，而每一個呼叫端各自記得重試一次，
             // 就是同一段規則寫十遍。
             if (mayRenew && await this.hooks.recoverSession()) {
+              if (callerSignal?.aborted) {
+                throw new RequestAbortedError()
+              }
+
               return await this.sendRequest<TWire>(path, options, false)
             }
 

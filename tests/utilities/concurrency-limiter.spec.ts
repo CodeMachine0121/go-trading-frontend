@@ -87,4 +87,40 @@ describe('ConcurrencyLimiter', () => {
 
     expect(second.started).toEqual([0, 1])
   })
+
+  it('送入前已中止的工作直接拒絕，不執行也不佔用名額', async () => {
+    const limiter = new ConcurrencyLimiter(1)
+    const { started, tasks } = deferredTasks(2)
+    const abortedController = new AbortController()
+    abortedController.abort()
+
+    await expect(limiter.run(tasks[0]!, abortedController.signal)).rejects.toThrow()
+    void limiter.run(tasks[1]!)
+    await settleMicrotasks()
+
+    expect(started).toEqual([1])
+  })
+
+  it('排隊中被中止的工作立刻移出佇列並拒絕，名額直接交棒給下一個', async () => {
+    const limiter = new ConcurrencyLimiter(1)
+    const { started, finishers, tasks } = deferredTasks(3)
+    const queuedController = new AbortController()
+
+    const first = limiter.run(tasks[0]!)
+    const second = limiter.run(tasks[1]!, queuedController.signal)
+    const third = limiter.run(tasks[2]!)
+    await settleMicrotasks()
+    expect(started).toEqual([0])
+
+    queuedController.abort()
+    await expect(second).rejects.toThrow()
+
+    finishers[0]?.(true)
+    await first
+    await settleMicrotasks()
+
+    expect(started).toEqual([0, 2])
+    finishers[2]?.(true)
+    await expect(third).resolves.toBe(2)
+  })
 })

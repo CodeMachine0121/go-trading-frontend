@@ -89,7 +89,7 @@ describe('StrategyBotProxy 讀回來的樣子', () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:8080/strategy-bots',
-      { headers: SIGNED_IN_HEADERS, query: { marketDataKind: 'kCandle' } })
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS, query: { marketDataKind: 'kCandle' } }))
   })
 
   it('沒送過訊號與沒有停擺都讀成「沒有」', async () => {
@@ -321,7 +321,10 @@ describe('StrategyBotProxy 讀回執行紀錄那三個數字', () => {
 
     await proxy().listRunRecords(query)
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-bots/3/runs', expectedOptions)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/strategy-bots/3/runs',
+      expect.objectContaining(expectedOptions),
+    )
   })
 
   it('每一輪讀得出它是哪一個監聽標的', async () => {

@@ -99,7 +99,9 @@ describe('TradingStrategyProxy 讀回來的樣子', () => {
     await proxy().listTradingStrategies()
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8080/trading-strategies', { headers: SIGNED_IN_HEADERS })
+      'http://localhost:8080/trading-strategies',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('什麼都沒有的那一個條件讀成「沒有條件」', async () => {

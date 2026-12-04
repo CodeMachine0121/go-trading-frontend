@@ -14,6 +14,9 @@ const K_CANDLES_ENDPOINT = '/k-candles'
 const K_CANDLE_SERIES_ENDPOINT = '/k-candles/series'
 const K_CANDLE_BACKFILL_ENDPOINT = '/k-candles/backfill'
 
+/** 回補單一交易標的可能抓取較長歷史，放寬超時上限為 120 秒。 */
+const CATCH_UP_SYMBOL_TIMEOUT_MILLISECONDS = 120_000
+
 /**
  * 後端回傳的原始 wire 形狀，只存在於本檔內，不外流進 domain。
  * 價量欄位以字串傳遞以保留精確度；時間為世界標準時間的字串。
@@ -85,9 +88,9 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
       interval: kCandleChartLoadPlanVo.aggregationIntervalChoice.declaredInterval,
     }
 
-    return this.seriesRequests.share(Object.values(query).join('|'), async () => {
+    return this.seriesRequests.share(Object.values(query).join('|'), async (sharedSignal) => {
       const kCandleSeriesWire = await this.requestBackend<KCandleSeriesWire>(
-        K_CANDLE_SERIES_ENDPOINT, { query })
+        K_CANDLE_SERIES_ENDPOINT, { query, signal: sharedSignal })
 
       return new KCandleSeriesVo(
         kCandleSeriesWire.kCandles.map(kCandleWire => this.toKCandle(kCandleWire)),
@@ -120,7 +123,9 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
 
   async catchUpSymbol(symbol: string): Promise<number> {
     const report = await this.requestBackend<KCandleBackfillReportWire>(
-      K_CANDLE_BACKFILL_ENDPOINT, { method: 'POST', body: { symbol } })
+      K_CANDLE_BACKFILL_ENDPOINT,
+      { method: 'POST', body: { symbol }, timeoutMs: CATCH_UP_SYMBOL_TIMEOUT_MILLISECONDS },
+    )
 
     return report.symbolReports.reduce(
       (collected, symbolReport) => collected + symbolReport.storedCount, 0)

@@ -36,6 +36,9 @@ import {
 
 const STRATEGY_BOTS_ENDPOINT = '/strategy-bots'
 
+/** 對齊後端策略機器人單輪 120 秒上限（加 10 秒餘裕）。 */
+const RUN_ROUND_NOW_TIMEOUT_MILLISECONDS = 130_000
+
 /** 後端用這兩個狀態碼分別表示「看不到那一台」與「有一條規則擋著」。只有這裡需要知道。 */
 const NOT_FOUND_STATUS = 404
 const CONFLICT_STATUS = 409
@@ -222,7 +225,12 @@ export class StrategyBotProxy extends BackendApiProxy implements IStrategyBotPro
    * 一模一樣——這顆鍵要用來確認的正是那件事。
    */
   async runRoundNow(id: number): Promise<StrategyBot> {
-    return this.requestStrategyBot(`${STRATEGY_BOTS_ENDPOINT}/${id}/runs`, 'POST')
+    return this.requestStrategyBot(
+      `${STRATEGY_BOTS_ENDPOINT}/${id}/runs`,
+      'POST',
+      undefined,
+      RUN_ROUND_NOW_TIMEOUT_MILLISECONDS,
+    )
   }
 
   async listRunRecords(query: StrategyBotRunRecordQueryDto): Promise<StrategyBotRunRecord[]> {
@@ -289,9 +297,10 @@ export class StrategyBotProxy extends BackendApiProxy implements IStrategyBotPro
     path: string,
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     body?: Record<string, BackendRequestValue>,
+    timeoutMs?: number,
   ): Promise<StrategyBot> {
     try {
-      const botWire = await this.requestBackend<StrategyBotWire>(path, { method, body })
+      const botWire = await this.requestBackend<StrategyBotWire>(path, { method, body, timeoutMs })
 
       return this.toStrategyBot(botWire)
     }

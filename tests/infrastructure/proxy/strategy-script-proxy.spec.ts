@@ -105,7 +105,10 @@ describe('StrategyScriptProxy.listStrategyScripts', () => {
 
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).listAvailableStrategyScripts()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', { headers: SIGNED_IN_HEADERS })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/strategy-scripts',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('連不上後端時說得出來', async () => {
@@ -123,7 +126,7 @@ describe('StrategyScriptProxy.createStrategyScript', () => {
 
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).createStrategyScript(writeDomainOf())
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       method: 'POST',
       body: {
@@ -139,7 +142,7 @@ describe('StrategyScriptProxy.createStrategyScript', () => {
         // 「沒有旋鈕」與「這次不提旋鈕」在改寫時是兩件事。
         parameters: [],
       },
-    })
+    }))
   })
 
   it('回傳後端存下來的那一支，含它給的識別碼', async () => {
@@ -198,7 +201,9 @@ describe('StrategyScriptProxy.deleteStrategyScript', () => {
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).deleteStrategyScript(7)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8080/strategy-scripts/7', { headers: SIGNED_IN_HEADERS, method: 'DELETE' })
+      'http://localhost:8080/strategy-scripts/7',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS, method: 'DELETE' }),
+    )
   })
 
   it('找不到那一支時說的是找不到', async () => {

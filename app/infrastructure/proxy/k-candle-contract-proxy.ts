@@ -79,9 +79,9 @@ export class KCandleContractProxy extends BackendApiProxy implements IKCandleCon
       interval: kCandleChartLoadPlanVo.aggregationIntervalChoice.declaredInterval,
     }
 
-    return this.seriesRequests.share(Object.values(query).join('|'), async () => {
+    return this.seriesRequests.share(Object.values(query).join('|'), async (sharedSignal) => {
       const kCandleContractSeriesWire = await this.requestBackend<KCandleContractSeriesWire>(
-        K_CANDLE_CONTRACT_SERIES_ENDPOINT, { query })
+        K_CANDLE_CONTRACT_SERIES_ENDPOINT, { query, signal: sharedSignal })
 
       return new KCandleContractSeriesVo(
         kCandleContractSeriesWire.kCandles.map(

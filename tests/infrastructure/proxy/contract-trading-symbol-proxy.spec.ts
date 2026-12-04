@@ -20,9 +20,12 @@ describe('ContractTradingSymbolProxy', () => {
       = await new ContractTradingSymbolProxy(BASE_URL, signedInSessionStorage())
         .findContractTradingSymbols()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/contract-trading-symbols', {
-      headers: SIGNED_IN_HEADERS,
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/contract-trading-symbols',
+      expect.objectContaining({
+        headers: SIGNED_IN_HEADERS,
+      }),
+    )
     expect(contractTradingSymbols.map(contract => [contract.symbol, contract.isWatched]))
       .toEqual([['BTCUSDT', true], ['1000SHIBUSDT', false]])
   })

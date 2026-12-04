@@ -31,7 +31,10 @@ describe('TradingSymbolProxy', () => {
 
     await new TradingSymbolProxy(BASE_URL, signedInSessionStorage()).findTradingSymbols()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/trading-symbols', { headers: SIGNED_IN_HEADERS })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/trading-symbols',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('把回來的原始資料正規化成交易標的，順序原樣保留', async () => {
