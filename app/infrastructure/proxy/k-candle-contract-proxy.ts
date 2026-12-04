@@ -70,6 +70,7 @@ export class KCandleContractProxy extends BackendApiProxy implements IKCandleCon
 
   async findKCandleContractSeries(
     kCandleChartLoadPlanVo: KCandleChartLoadPlanVo,
+    signal?: AbortSignal,
   ): Promise<KCandleContractSeriesVo> {
     // 與現貨那一條相同：一律說出使用者挑的那一種。
     const query = {
@@ -88,7 +89,7 @@ export class KCandleContractProxy extends BackendApiProxy implements IKCandleCon
           kCandleContractWire => this.toKCandleContract(kCandleContractWire)),
         aggregationIntervalOf(kCandleContractSeriesWire.interval),
       )
-    })
+    }, signal)
   }
 
   private toKCandleContract(kCandleContractWire: KCandleContractWire): KCandleContract {

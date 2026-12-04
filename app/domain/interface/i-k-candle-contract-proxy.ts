@@ -21,5 +21,6 @@ export interface IKCandleContractProxy {
    */
   findKCandleContractSeries(
     kCandleChartLoadPlanVo: KCandleChartLoadPlanVo,
+    signal?: AbortSignal,
   ): Promise<KCandleContractSeriesVo>
 }

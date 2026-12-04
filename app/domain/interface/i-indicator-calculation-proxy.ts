@@ -9,10 +9,12 @@ import type { IndicatorCalculationRequestDomain } from '~/domain/models/domains/
 export interface IIndicatorCalculationProxy {
   calculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation>
 
   /** 跟著最新那一根重算：與 `calculateIndicator` 同一件事，但它由一根 K 線走完而觸發，不是由使用者的操作。 */
   recalculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation>
 }

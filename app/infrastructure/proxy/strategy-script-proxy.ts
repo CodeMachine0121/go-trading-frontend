@@ -57,8 +57,10 @@ type AvailableStrategyScriptsWire = {
 
 /** Proxy：打策略腳本端點，並把「名稱被佔用」與「找不到那一支」從一般的拒絕裡分出來。 */
 export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScriptProxy {
-  async listAvailableStrategyScripts(): Promise<{ mine: StrategyScript[], adopted: PublishedStrategyScript[] }> {
-    const availableWire = await this.requestBackend<AvailableStrategyScriptsWire>(STRATEGIES_ENDPOINT)
+  async listAvailableStrategyScripts(
+    signal?: AbortSignal,
+  ): Promise<{ mine: StrategyScript[], adopted: PublishedStrategyScript[] }> {
+    const availableWire = await this.requestBackend<AvailableStrategyScriptsWire>(STRATEGIES_ENDPOINT, { signal })
 
     return {
       mine: (availableWire.mine ?? []).map(strategyScriptWire => this.toStrategyScript(strategyScriptWire)),

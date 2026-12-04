@@ -6,6 +6,7 @@ import SymbolSearch from '~/components/molecules/SymbolSearch.vue'
 import { SymbolSearchOptionDto } from '~/domain/models/dto/symbol-search-option-dto'
 import type { TradingSymbolApplication } from '~/application/trading-symbol-application'
 import type { ContractTradingSymbolDto } from '~/domain/models/dto/contract-trading-symbol-dto'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 
 /**
  * 分子：挑一個合約標的。
@@ -89,21 +90,37 @@ const searchOptions = computed(() => options.value.options.map(contractTradingSy
 
 defineExpose({ openSearch })
 
+let loadController: AbortController | null = null
+
 onMounted(async () => {
+  const controller = new AbortController()
+  loadController = controller
+
   try {
-    contractTradingSymbols.value = await tradingSymbolApplication.listContractTradingSymbols()
+    contractTradingSymbols.value = await tradingSymbolApplication.listContractTradingSymbols(controller.signal)
 
     // 目前這一個不在清單上就改選——挑誰由 domain 說（清單是空的時它說維持原樣）。
     symbol.value = options.value.selectedSymbol
   }
-  catch {
+  catch (error: unknown) {
+    if (error instanceof RequestAbortedError || controller.signal.aborted) {
+      return
+    }
     // 取不到清單不是使用者能修正的事，也不該讓整個畫面停住——
     // 說明它取不到，目前那一個照樣顯示著。
     unavailable.value = true
   }
   finally {
+    if (loadController === controller) {
+      loadController = null
+    }
     loading.value = false
   }
+})
+
+onBeforeUnmount(() => {
+  loadController?.abort()
+  loadController = null
 })
 </script>
 

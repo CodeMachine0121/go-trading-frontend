@@ -79,6 +79,7 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
 
   async findKCandleSeries(
     kCandleChartLoadPlanVo: KCandleChartLoadPlanVo,
+    signal?: AbortSignal,
   ): Promise<KCandleSeriesVo> {
     // 一律說出使用者挑的那一種：粗細由看的人挑，這裡只轉述。
     const query = {
@@ -96,7 +97,7 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
         kCandleSeriesWire.kCandles.map(kCandleWire => this.toKCandle(kCandleWire)),
         aggregationIntervalOf(kCandleSeriesWire.interval),
       )
-    })
+    }, signal)
   }
 
   async saveKCandle(kCandleWriteDomain: KCandleWriteDomain): Promise<KCandle> {

@@ -4,6 +4,7 @@ import type { ChartDrawingBoardDto } from '~/domain/models/dto/chart-drawing-boa
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import type { MarketSideVo } from '~/domain/models/vo/market-side-vo'
 import { LocalizedError } from '~/domain/errors/localized-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
 
 /** 做完一步之後等這麼久才存回；這段時間裡又做的步合併成一次。 */
@@ -36,6 +37,7 @@ export function useChartDrawingBoardSync(
   let queue: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadWaiting = false
+  let loadController: AbortController | null = null
 
   function enqueue(task: () => Promise<void>): Promise<void> {
     queue = queue.then(task)
@@ -114,9 +116,13 @@ export function useChartDrawingBoardSync(
   async function load(): Promise<void> {
     loadWaiting = false
     const requestedBoard = board.value
+    loadController?.abort()
+    const controller = new AbortController()
+    loadController = controller
 
     try {
-      const loaded = await chartDrawingApplication.loadSavedBoard(requestedBoard.marketSide, requestedBoard.symbol)
+      const loaded = await chartDrawingApplication.loadSavedBoard(
+        requestedBoard.marketSide, requestedBoard.symbol, controller.signal)
       if (!isShowing(requestedBoard)) {
         return
       }
@@ -133,8 +139,16 @@ export function useChartDrawingBoardSync(
       scheduleSaveIfStillUnsaved()
     }
     catch (error: unknown) {
+      if (error instanceof RequestAbortedError || controller.signal.aborted) {
+        return
+      }
       if (isShowing(requestedBoard)) {
         loadFailure.value = withReason('marketData.chartDrawing.boardLoadFailed', reasonOf(error))
+      }
+    }
+    finally {
+      if (loadController === controller) {
+        loadController = null
       }
     }
   }
@@ -188,8 +202,10 @@ export function useChartDrawingBoardSync(
     })
   }
 
-  /** 換檔：還沒存的那幾步照樣送出，結果不再套到新的那一檔上。 */
+  /** 換檔：還沒存的那幾步照樣送出，結果不再套到新的那一檔上；在途的讀盤立刻中止。 */
   watch(symbol, (nextSymbol) => {
+    loadController?.abort()
+    loadController = null
     const previousBoard = board.value
     if (saveTimer !== null) {
       clearTimeout(saveTimer)
@@ -222,6 +238,8 @@ export function useChartDrawingBoardSync(
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   onScopeDispose(() => {
+    loadController?.abort()
+    loadController = null
     window.removeEventListener('focus', onWindowFocus)
     document.removeEventListener('visibilitychange', onVisibilityChange)
     if (saveTimer !== null) {

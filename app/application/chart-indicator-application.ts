@@ -49,15 +49,17 @@ export class ChartIndicatorApplication {
 
   async calculateChartIndicator(
     chartIndicatorRequestDto: ChartIndicatorRequestDto,
+    signal?: AbortSignal,
   ): Promise<ChartIndicatorDto> {
-    return this.chartIndicatorService.calculateChartIndicator(chartIndicatorRequestDto)
+    return this.chartIndicatorService.calculateChartIndicator(chartIndicatorRequestDto, signal)
   }
 
   /** 跟著最新那一根重算——一根 K 線走完時的那一次，不是使用者操作觸發的。 */
   async recalculateChartIndicator(
     chartIndicatorRequestDto: ChartIndicatorRequestDto,
+    signal?: AbortSignal,
   ): Promise<ChartIndicatorDto> {
-    return this.chartIndicatorService.recalculateChartIndicator(chartIndicatorRequestDto)
+    return this.chartIndicatorService.recalculateChartIndicator(chartIndicatorRequestDto, signal)
   }
 
   changeChartLineColor(

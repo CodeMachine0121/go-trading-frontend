@@ -157,7 +157,7 @@ describe('在看現在，就算到現在', () => {
     expect(recalculateIndicator).toHaveBeenLastCalledWith(
       expect.objectContaining({
         observationWindow: expect.objectContaining({ endTime: null }),
-      }))
+      }), expect.any(AbortSignal))
   })
 
   it('連續走完好幾根都一直跟著走', async () => {
@@ -194,7 +194,7 @@ describe('在看現在，就算到現在', () => {
     expect(recalculateIndicator).toHaveBeenLastCalledWith(
       expect.objectContaining({
         observationWindow: expect.objectContaining({ endTime: null }),
-      }))
+      }), expect.any(AbortSignal))
   })
 })
 
@@ -234,7 +234,7 @@ describe('在看過去，就停在那一段', () => {
 
     expect(calculateIndicator).toHaveBeenLastCalledWith(expect.objectContaining({
       observationWindow: expect.objectContaining({ endTime: SHOWING_THE_PAST.endTime }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('拖回來看得見最新那一根時，重新算到現在', async () => {
@@ -242,14 +242,14 @@ describe('在看過去，就停在那一段', () => {
     await look(wrapper, SHOWING_THE_PAST)
     expect(calculateIndicator).toHaveBeenLastCalledWith(expect.objectContaining({
       observationWindow: expect.objectContaining({ endTime: SHOWING_THE_PAST.endTime }),
-    }))
+    }), expect.any(AbortSignal))
 
     await look(wrapper, SHOWING_NOW)
 
     expect(calculateIndicator).toHaveBeenLastCalledWith(
       expect.objectContaining({
         observationWindow: expect.objectContaining({ endTime: null }),
-      }))
+      }), expect.any(AbortSignal))
   })
 })
 
@@ -295,7 +295,7 @@ describe('「看哪一段」與「算到哪一刻」互不干擾', () => {
         startTime: new Date('2026-08-31T12:00:00.000Z'),
         endTime: null,
       }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('一支都沒套用時，一根走完不發生任何計算', async () => {

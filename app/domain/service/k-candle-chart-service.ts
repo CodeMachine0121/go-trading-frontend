@@ -101,10 +101,11 @@ export class KCandleChartService {
    */
   async loadKCandleChart(
     kCandleChartViewportDto: KCandleChartViewportDto,
+    signal?: AbortSignal,
   ): Promise<KCandleChartViewDto> {
     return this.loadChartFrom(kCandleChartViewportDto, async kCandleChartLoadPlanVo =>
       new KCandleSeriesDomain(
-        await this.kCandleProxy.findKCandleSeries(kCandleChartLoadPlanVo),
+        await this.kCandleProxy.findKCandleSeries(kCandleChartLoadPlanVo, signal),
         kCandleChartLoadPlanVo).toDto())
   }
 
@@ -114,10 +115,11 @@ export class KCandleChartService {
    */
   async loadKCandleContractChart(
     kCandleChartViewportDto: KCandleChartViewportDto,
+    signal?: AbortSignal,
   ): Promise<KCandleChartViewDto> {
     return this.loadChartFrom(kCandleChartViewportDto, async kCandleChartLoadPlanVo =>
       new KCandleContractSeriesDomain(
-        await this.kCandleContractProxy.findKCandleContractSeries(kCandleChartLoadPlanVo),
+        await this.kCandleContractProxy.findKCandleContractSeries(kCandleChartLoadPlanVo, signal),
         kCandleChartLoadPlanVo).toDto())
   }
 

@@ -142,9 +142,13 @@ export class ChartIndicatorService {
    */
   async calculateChartIndicator(
     chartIndicatorRequestDto: ChartIndicatorRequestDto,
+    signal?: AbortSignal,
   ): Promise<ChartIndicatorDto> {
-    return this.drawChartIndicator(chartIndicatorRequestDto,
-      requestDomain => this.indicatorCalculationProxy.calculateIndicator(requestDomain))
+    return this.drawChartIndicator(chartIndicatorRequestDto, requestDomain => (
+      signal === undefined
+        ? this.indicatorCalculationProxy.calculateIndicator(requestDomain)
+        : this.indicatorCalculationProxy.calculateIndicator(requestDomain, signal)
+    ))
   }
 
   /**
@@ -155,9 +159,13 @@ export class ChartIndicatorService {
    */
   async recalculateChartIndicator(
     chartIndicatorRequestDto: ChartIndicatorRequestDto,
+    signal?: AbortSignal,
   ): Promise<ChartIndicatorDto> {
-    return this.drawChartIndicator(chartIndicatorRequestDto,
-      requestDomain => this.indicatorCalculationProxy.recalculateIndicator(requestDomain))
+    return this.drawChartIndicator(chartIndicatorRequestDto, requestDomain => (
+      signal === undefined
+        ? this.indicatorCalculationProxy.recalculateIndicator(requestDomain)
+        : this.indicatorCalculationProxy.recalculateIndicator(requestDomain, signal)
+    ))
   }
 
   private async drawChartIndicator(

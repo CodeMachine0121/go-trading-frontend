@@ -8,6 +8,7 @@ import { SymbolSearchOptionDto } from '~/domain/models/dto/symbol-search-option-
 import type { TradingSymbolApplication } from '~/application/trading-symbol-application'
 import type { TradingSymbolDto } from '~/domain/models/dto/trading-symbol-dto'
 import { MARKETS, type MarketValue } from '~/domain/models/vo/market-vo'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 
 /**
  * 分子：挑一個交易標的。
@@ -127,9 +128,14 @@ const searchOptions = computed(() => options.value.options.map(tradingSymbol => 
 
 defineExpose({ openSearch })
 
+let loadController: AbortController | null = null
+
 onMounted(async () => {
+  const controller = new AbortController()
+  loadController = controller
+
   try {
-    tradingSymbols.value = await tradingSymbolApplication.listTradingSymbols()
+    tradingSymbols.value = await tradingSymbolApplication.listTradingSymbols(controller.signal)
 
     // 目前這一檔不在清單上時改選一個——盯著一個查不出東西、也選不掉的名字最沒有用。
     // 選誰的規則跟換市場時是同一條，所以問的是同一個地方：使用者可能在清單還在路上時
@@ -144,14 +150,25 @@ onMounted(async () => {
       symbol.value = options.value.selectedSymbol
     }
   }
-  catch {
+  catch (error: unknown) {
+    if (error instanceof RequestAbortedError || controller.signal.aborted) {
+      return
+    }
     // 取不到清單不是使用者能修正的事，也不該讓整個畫面停住——
     // 說明它取不到，目前那一檔照樣顯示著。
     unavailable.value = true
   }
   finally {
+    if (loadController === controller) {
+      loadController = null
+    }
     loading.value = false
   }
+})
+
+onBeforeUnmount(() => {
+  loadController?.abort()
+  loadController = null
 })
 </script>
 

@@ -14,12 +14,16 @@ export class StrategyScriptApplication {
 
   async listAvailableStrategyScripts(
     marketDataKind: MarketDataKind = 'kCandle',
+    signal?: AbortSignal,
   ): Promise<AvailableStrategyScriptsDto> {
-    return this.strategyScriptService.listAvailableStrategyScripts(marketDataKind)
+    return this.strategyScriptService.listAvailableStrategyScripts(marketDataKind, signal)
   }
 
-  async listSignalSourceChoices(marketDataKind: MarketDataKind): Promise<SignalSourceChoicesDto> {
-    return this.strategyScriptService.listSignalSourceChoices(marketDataKind)
+  async listSignalSourceChoices(
+    marketDataKind: MarketDataKind,
+    signal?: AbortSignal,
+  ): Promise<SignalSourceChoicesDto> {
+    return this.strategyScriptService.listSignalSourceChoices(marketDataKind, signal)
   }
 
   async saveStrategyScript(strategyScriptWriteDto: StrategyScriptWriteDto): Promise<StrategyScriptDto> {

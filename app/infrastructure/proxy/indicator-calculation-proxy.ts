@@ -75,8 +75,9 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
   /** 算一次——使用者按了試跑、或在圖上加了一支，正在等它的結果。 */
   async calculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
-    return this.sendCalculation(indicatorCalculationRequestDomain, false)
+    return this.sendCalculation(indicatorCalculationRequestDomain, false, signal)
   }
 
   /**
@@ -87,13 +88,15 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
    */
   async recalculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
-    return this.sendCalculation(indicatorCalculationRequestDomain, true)
+    return this.sendCalculation(indicatorCalculationRequestDomain, true, signal)
   }
 
   private async sendCalculation(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
     background: boolean,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
     try {
       const wire = await this.requestBackend<IndicatorCalculationWire>(
@@ -101,6 +104,7 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
         {
           method: 'POST',
           background,
+          signal,
           timeoutMs: INDICATOR_CALCULATION_TIMEOUT_MILLISECONDS,
           body: {
             symbol: indicatorCalculationRequestDomain.symbol,

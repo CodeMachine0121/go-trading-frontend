@@ -7,5 +7,5 @@ import type { ContractTradingSymbol } from '~/domain/models/entities/contract-tr
  */
 export interface IContractTradingSymbolProxy {
   /** 合約那一邊認得的每一個標的，順序原樣沿用後端給的。 */
-  findContractTradingSymbols(): Promise<ContractTradingSymbol[]>
+  findContractTradingSymbols(signal?: AbortSignal): Promise<ContractTradingSymbol[]>
 }

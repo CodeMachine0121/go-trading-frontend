@@ -20,7 +20,10 @@ export interface IKCandleProxy {
    * 因此回的是那幾根**加上系統說它用了哪一種刻度**：同一段時間以兩種刻度取回，
    * 會得到兩批都正確、卻完全不同的 K 線，所以少了刻度那批 K 線說不出一句完整的話。
    */
-  findKCandleSeries(kCandleChartLoadPlanVo: KCandleChartLoadPlanVo): Promise<KCandleSeriesVo>
+  findKCandleSeries(
+    kCandleChartLoadPlanVo: KCandleChartLoadPlanVo,
+    signal?: AbortSignal,
+  ): Promise<KCandleSeriesVo>
 
   /** 存下一根 K 線；同一個身分已存在時覆蓋它。 */
   saveKCandle(kCandleWriteDomain: KCandleWriteDomain): Promise<KCandle>

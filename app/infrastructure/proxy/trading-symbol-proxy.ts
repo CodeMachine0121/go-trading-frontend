@@ -20,9 +20,9 @@ type TradingSymbolWire = {
 
 /** Proxy：唯一允許出現 $fetch 的地方，負責把 wire 形狀收乾淨再往 domain 送。 */
 export class TradingSymbolProxy extends BackendApiProxy implements ITradingSymbolProxy {
-  async findTradingSymbols(): Promise<TradingSymbol[]> {
+  async findTradingSymbols(signal?: AbortSignal): Promise<TradingSymbol[]> {
     const tradingSymbolWires
-      = await this.requestBackend<TradingSymbolWire[]>(TRADING_SYMBOLS_ENDPOINT)
+      = await this.requestBackend<TradingSymbolWire[]>(TRADING_SYMBOLS_ENDPOINT, { signal })
 
     return tradingSymbolWires.map(tradingSymbolWire => new TradingSymbol(
       tradingSymbolWire.symbol,

@@ -188,7 +188,7 @@ describe('useChartDrawings：換一檔', () => {
     await nextTick()
     await flushPromises()
 
-    expect(proxy.fetchBoard).toHaveBeenLastCalledWith('spot', 'ETHUSDT')
+    expect(proxy.fetchBoard).toHaveBeenLastCalledWith('spot', 'ETHUSDT', expect.any(AbortSignal))
     expect(drawings.board.value.drawings).toEqual([])
     expect(drawings.board.value.canUndo).toBe(false)
     expect(drawings.selectedDrawing.value).toBeNull()

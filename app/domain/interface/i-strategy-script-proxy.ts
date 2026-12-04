@@ -18,7 +18,7 @@ export interface IStrategyScriptProxy {
    *
    * 回的是一對而不是一個陣列，因為那兩段的形狀本來就不同——加入來的那些沒有算式。
    */
-  listAvailableStrategyScripts(): Promise<{
+  listAvailableStrategyScripts(signal?: AbortSignal): Promise<{
     mine: StrategyScript[]
     adopted: PublishedStrategyScript[]
   }>

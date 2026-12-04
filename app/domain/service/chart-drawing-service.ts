@@ -52,8 +52,14 @@ export class ChartDrawingService {
    * 讀帳號那一份。帳號那一份從沒存過、而這台裝置有這一邊這一檔的舊繪圖時，先把它們搬進帳號：
    * 搬成功才忘掉舊紀錄；搬不成功時舊紀錄留著，下次打開再試，交回讀到的那一份與原因。
    */
-  async loadSavedBoard(marketSide: MarketSideVo, symbol: string): Promise<ChartDrawingBoardLoadDto> {
-    const savedBoard = await this.chartDrawingBoardProxy.fetchBoard(marketSide, symbol)
+  async loadSavedBoard(
+    marketSide: MarketSideVo,
+    symbol: string,
+    signal?: AbortSignal,
+  ): Promise<ChartDrawingBoardLoadDto> {
+    const savedBoard = signal === undefined
+      ? await this.chartDrawingBoardProxy.fetchBoard(marketSide, symbol)
+      : await this.chartDrawingBoardProxy.fetchBoard(marketSide, symbol, signal)
     const deviceDrawings = savedBoard.revision === 0 && savedBoard.drawings.length === 0
       ? this.deviceChartDrawingProxy.readChartDrawings(marketSide, symbol)
       : []
