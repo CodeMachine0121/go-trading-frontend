@@ -174,3 +174,4 @@ flowchart TD
 - **`ChartDrawingBoardNotices` 分子**：三則說明（讀不到、存不進去、舊繪圖沒搬成）收成一個分子放在工作區的浮動提示區，排在面板既有說明之後；工作區只接重試事件。
 - **`/improve-codebase` 之後**：`acknowledgeSave` 換成 `settleSave(board, sentBoard, result)`——存回結果要換編號還是接上別處的改動，由 service 依結果決定；composable 只負責提示、清掉說明與再存。
 - **提示走 `announcement`**：sync composable 交出一個「剛發生的事」的說法，工作區照既有的短暫提示顯示，不另開提示元件。
+- **切回視窗去重與讀盤中止**：瀏覽器切回分頁時常緊接連發 `visibilitychange`（`visible`）與 `focus` 事件。`useChartDrawingBoardSync` 以 `refreshOnWindowReturn` 統一處理兩者：若已有讀盤在途（`loadInFlight`）或距上一次視窗切回重讀未滿 500ms（`CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS`）則略過，避免雙重 `GET /users/me/chart-drawings/...`（不影響手動重試、助手完成訊號或換檔重讀）。換檔與 `onScopeDispose` 時中止在途的 `fetchBoard` 並靜默忽略 `RequestAbortedError`；未存繪圖的 `saveBoard` 仍維持原規則不中止。

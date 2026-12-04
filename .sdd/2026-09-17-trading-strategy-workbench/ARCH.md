@@ -133,3 +133,13 @@ flowchart TD
 - 交易策略清單那一列要不要顯示「幾台機器人在用」。**建議不要**——
   那需要為每一份各問一次機器人清單，而它救不了任何一次操作：
   真的要刪的時候後端會擋下並說出數字。
+
+---
+
+## 9. Refinement — 單次讀取策略腳本並記憶體分群
+
+- **問題**：`useTradingStrategyWorkbench.load()` 原本平行呼叫 `listSignalSourceChoices('kCandle')` 與 `listSignalSourceChoices('contractKCandle')`，觸發兩次獨立的 `GET /strategy-scripts`（回傳全部腳本完整原始碼）。
+- **修正**：
+  - 新增 `SignalSourceChoicesByKindDto`（包含 `kCandle` 與 `contractKCandle` 兩份 `SignalSourceChoicesDto`）。
+  - `StrategyScriptService.listAllSignalSourceChoices(signal?)` 與 `StrategyScriptApplication.listAllSignalSourceChoices(signal?)` 只呼叫一次 `strategyScriptProxy.listAvailableStrategyScripts(signal)`，於記憶體中依 `MarketDataKindDomain` 分群產出兩種行情的選項、不可用原因與短缺狀態。
+  - `useTradingStrategyWorkbench.load()` 改為單次呼叫 `listAllSignalSourceChoices(signal)`，並於重複載入或 `onScopeDispose` 時中止前一次請求且靜默忽略 `RequestAbortedError`。

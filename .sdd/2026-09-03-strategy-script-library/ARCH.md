@@ -280,3 +280,14 @@ StrategyScriptPicker 選了一支
   - **彙總刻度的 VO 註解與現實不符**（原本寫「使用者不直接選它」）。只改註解不改行為，
     但這代表同一個 VO 現在服務兩種決定者，UL-MAP 的歧義表已記錄。
 - **Open decisions:** 無。
+
+---
+
+## 9. Refinement — 短 TTL 快取、失效規則與儲存／刪除就地更新
+
+- **單例與短 TTL 快取**：`StrategyScriptProxy` 於 `app/plugins/dependencies.ts` 維持單例（供 `StrategyScriptApplication`、`StrategyScriptMarketplaceApplication`、`SymbolScreeningApplication` 共用），在 Proxy 層對 `GET /strategy-scripts` 套用在途共享與 **30 秒**短 TTL 快取（含 generation 防止在途失效競態汙染，失敗不快取）。
+- **失效規則**：
+  - `StrategyScriptProxy` 自身任一寫入成功後立即失效快取：`createStrategyScript`、`updateStrategyScript`、`switchStrategyScriptUsage`、`publishStrategyScript`、`withdrawStrategyScript`、`deleteStrategyScript`。
+  - 跨 Proxy 寫入（於 `dependencies.ts` 接線）：`StrategyScriptMarketplaceProxy.adoptStrategyScript` 與 `AssistantConversationProxy.confirmPendingRevision` 成功後立即失效。
+  - 身分變更（安全必要）：登出（`onSignedOut`、`UserProxy.signOut`）與登入／註冊時立即清除，避免同分頁切換帳號時殘留前一位使用者的私有腳本。
+- **儲存／刪除就地更新**：`useStrategyScriptLibrary` 在儲存（新增／改寫／改名）成功後直接以回傳的 `StrategyScriptDto` 就地新增或取代清單項目（依名稱排序），以及在刪除自有腳本或市集副本成功後直接自清單移除該筆，不再額外觸發一次全量 `GET /strategy-scripts`（避免重抓全部腳本完整 Go 原始碼）。發佈／收回／切換用途因後端僅回傳 `void`，仍照舊重讀最新清單。

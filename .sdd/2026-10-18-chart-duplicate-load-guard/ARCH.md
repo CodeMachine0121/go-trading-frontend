@@ -90,3 +90,13 @@ flowchart TD
 
 - **Risks / trade-offs:** 共用者拿到的是同一個 VO 實例——VO 為不可變，可接受。
 - **Open decisions (for implementation):** 無。
+
+---
+
+## 9. Refinement — 單例 Proxy 與多呼叫者共享中止（AbortSignal）
+
+- **組裝根單例化**：`app/plugins/dependencies.ts` 對 `KCandleProxy`、`KCandleContractProxy` 等所有後端 Proxy 只建立單一實例並共用注入，避免不同 Application 各自持有獨立的 `InFlightRequestSharing` 表而失效。
+- **引用計數中止語意**：`InFlightRequestSharing.share(requestKey, request, callerSignal?)` 改為提供共享的 `AbortSignal` 給底層 `request(signal)`，並追蹤尚未中止的等待者數量：
+  - 單一等待者中止其 `callerSignal` 時，只立即以 `RequestAbortedError` 拒絕該呼叫者，不影響其他仍在等待同一筆請求的呼叫者。
+  - 只有當最後一個等待者也中止（等待者歸零）時，才中止底層共享請求並移出進行中索引，讓後續新請求得以重新送出。
+- **圖表面板接線**：`KCandleChartPanel.vue` 與 `KCandleContractChartPanel.vue` 在切換標的、切換彙總刻度、重新載入或卸載時中止前一次 `loadKCandleChart` / `loadKCandleContractChart` 請求，並靜默忽略 `RequestAbortedError`。

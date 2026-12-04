@@ -2,7 +2,7 @@
 
 **Project:** go-trading-frontend
 **Bounded Context:** K 線行情操作介面（K-Line Market Data Console）
-**Last Updated:** 2026-09-19
+**Last Updated:** 2026-12-04
 **Status:** Active
 
 ---
@@ -50,6 +50,10 @@
 - **Data Flow:** `.vue` 元件 → Application → Domain Service → `I{能力}Proxy`（實作打後端 REST）
   → 回傳 wire 資料 → Proxy 正規化成 entity → 包成 Domain Model 執行行為 → 轉 DTO → 綁回畫面。
   **元件永遠只看得到 DTO。**
+- **Proxy Lifecycle, Cancellation & Short-TTL Cache:**
+  - 組裝根（`app/plugins/dependencies.ts`）對同一個後端資源只建立**單一 Proxy 實例**，確保 `InFlightRequestSharing` 跨 composable / 元件真正去重。
+  - `BackendApiProxy` 統一支援 `AbortSignal` 與預設 30 秒請求超時（重型端點如指標計算、回補、機器人立即運算、交易比對依後端上限放寬），並明確區分呼叫端主動中止（`RequestAbortedError`，由畫面靜默忽略）與請求逾時（`BackendRequestTimeoutError`，呈現具名可重試訊息）。
+  - 參考資料端點（`/trading-symbols`、`/contract-trading-symbols` 60 秒；`/strategy-scripts` 30 秒）在 Proxy 層維護短 TTL 快取與在途共享（含 generation 防過期寫入），並於對應寫入、跨資源變更及登出／帳號切換時立即失效。
 
 ---
 

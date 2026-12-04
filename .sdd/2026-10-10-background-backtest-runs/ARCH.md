@@ -81,3 +81,18 @@
 
 - 後端 202 的輪次 wire 與 `GET /backtest-runs/{id}` 的 `result` 形狀以後端 ARCH 為準；實作時先對一次 Postman。
 - 英文措辭：Queued／Running／Succeeded／Failed／Cancelled；「已送出，輪次 #N」→「Submitted as run #N」。
+
+---
+
+## 7. Refinement — 隱藏回測分頁延遲掛載與啟用閘控輪詢
+
+原實作中 `IndicatorCalculationPanel.vue` 與 `pages/trading-strategies/[id].vue` 以 `v-show` 直接掛載回測分頁，導致進入「指標預覽」或「拼規則」分頁時即多發重複 `/trading-symbols` 與 `/backtest-runs?limit=20`，並在隱藏期間持續執行 3 秒輪詢。
+
+- **首次點開才掛載，之後以 `v-show` 保留狀態**：
+  - 兩頁各維護 `backtestVisited` 旗標，首次切到 `backtest` 分頁時才掛載 `StrategyScriptBacktestPane` / `TradingStrategyBacktestPane`（`v-if="backtestVisited"` 搭配 `v-show="destination === 'backtest'"`）。
+  - 保留既有 UX：使用者切去回測填到一半的條件、送出後看到的狀態與結果，在切回預覽／工作檯後再切回回測時完全保留不遺失。
+- **啟用閘控輪詢與隱藏期範圍更新**：
+  - `StrategyScriptBacktestPane`、`TradingStrategyBacktestPane`、`BacktestRunPanel` 新增選填 prop `active?: boolean`（預設 `true`），透傳給 `useBacktestRuns(backtestApplication, scope, active)`。
+  - `active` 為 `false` 時立即停止 3 秒計時器並中止在途刷新請求；隱藏期間若 `scope` 改變僅標記待重讀而不發請求。
+  - `active` 切回 `true` 時，若隱藏期間範圍曾變更則立刻執行 `load()`；否則若仍有未結束輪次（`hasActiveRuns`）則立刻刷新一次並恢復 3 秒輪詢。
+  - 離開畫面（`onScopeDispose`）與新一次 `load()` 同樣中止先前的在途請求，靜默忽略 `RequestAbortedError`。
