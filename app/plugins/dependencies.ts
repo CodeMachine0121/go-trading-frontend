@@ -119,6 +119,7 @@ export default defineNuxtPlugin(() => {
    * 沒錯的請求。
    */
   const onSignedOut = () => {
+    invalidateReferenceCaches()
     void useUserSession().signOutBecauseSessionExpired()
   }
 
@@ -146,66 +147,91 @@ export default defineNuxtPlugin(() => {
   /** 上面三件事收成一份，每一個打後端的 proxy 都拿到同一份。 */
   const backendRequestHooks = new BackendRequestHooks(onSignedOut, recoverSession, beginWaiting)
 
+  // 所有後端 Proxy 於組裝根單例化，確保 InFlightRequestSharing 與短 TTL 快取跨用例共用。
+  const tradingSymbolProxy = new TradingSymbolProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const contractTradingSymbolProxy = new ContractTradingSymbolProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const strategyScriptProxy = new StrategyScriptProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+
+  const invalidateReferenceCaches = () => {
+    tradingSymbolProxy.invalidateCache()
+    contractTradingSymbolProxy.invalidateCache()
+    strategyScriptProxy.invalidateCache()
+  }
+
+  const backendHealthProxy = new BackendHealthProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const kCandleProxy = new KCandleProxy(
+    backendBaseUrl, sessionStorageProxy, backendRequestHooks, () => tradingSymbolProxy.invalidateCache())
+  const kCandleContractProxy = new KCandleContractProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const indicatorCalculationProxy = new IndicatorCalculationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const tradingStrategyProxy = new TradingStrategyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const strategyBotProxy = new StrategyBotProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const strategyScriptMarketplaceProxy = new StrategyScriptMarketplaceProxy(
+    backendBaseUrl, sessionStorageProxy, backendRequestHooks, () => strategyScriptProxy.invalidateCache())
+  const backtestProxy = new BacktestProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const backtestRunProxy = new BacktestRunProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const chartDrawingBoardProxy = new ChartDrawingBoardProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const assistantConversationProxy = new AssistantConversationProxy(
+    backendBaseUrl, sessionStorageProxy, backendRequestHooks, invalidateReferenceCaches)
+  const userProxy = new UserProxy(
+    backendBaseUrl, sessionStorageProxy, backendRequestHooks, invalidateReferenceCaches)
+  const telegramDeliveryProxy = new TelegramDeliveryProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const binanceTradingKeyProxy = new BinanceTradingKeyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const connectorAuthorizationProxy = new ConnectorAuthorizationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const contractTradeRecordProxy = new ContractTradeRecordProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const spotTradeRecordProxy = new SpotTradeRecordProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const tradeJournalSettingProxy = new TradeJournalSettingProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const tradeTagProxy = new TradeTagProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+  const symbolScreeningProxy = new SymbolScreeningProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)
+
   const backendHealthApplication = new BackendHealthApplication(
-    new BackendHealthService(new BackendHealthProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new BackendHealthService(backendHealthProxy),
   )
 
   const kCandleApplication = new KCandleApplication(
-    new KCandleService(
-      new KCandleProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new KCandleContractProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new KCandleService(kCandleProxy, kCandleContractProxy),
   )
 
   const kCandleChartApplication = new KCandleChartApplication(
-    new KCandleChartService(
-      new KCandleProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new KCandleContractProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new KCandleChartService(kCandleProxy, kCandleContractProxy),
   )
 
   const tradingSymbolApplication = new TradingSymbolApplication(
-    new TradingSymbolService(
-      new TradingSymbolProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new ContractTradingSymbolProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new TradingSymbolService(tradingSymbolProxy, contractTradingSymbolProxy),
   )
 
   const indicatorCalculationApplication = new IndicatorCalculationApplication(
-    new IndicatorCalculationService(new IndicatorCalculationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new IndicatorCalculationService(indicatorCalculationProxy),
   )
 
   const strategyScriptApplication = new StrategyScriptApplication(
-    new StrategyScriptService(new StrategyScriptProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new StrategyScriptService(strategyScriptProxy),
   )
 
   // 交易策略是中間那一層：策略腳本那一條回答「我寫了什麼」，這一條回答
   // 「我把它們拼成了什麼判斷」。它有自己的一整條線，因為好幾台機器人共用一份是
   // 它存在的全部理由——綁在機器人那一條線上的話，那件事就做不到。
   const tradingStrategyApplication = new TradingStrategyApplication(
-    new TradingStrategyService(
-      new TradingStrategyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new TradingStrategyService(tradingStrategyProxy),
   )
 
   // 策略機器人是操作台上第一件「沒有人看著的時候還在做事」的東西，所以它有自己的一整條線：
   // 交易策略那一條回答「照什麼判斷」，這一條回答「我派了誰出去、它現在怎麼樣」。
   const strategyBotApplication = new StrategyBotApplication(
-    new StrategyBotService(
-      new StrategyBotProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new StrategyBotService(strategyBotProxy),
   )
 
   // 共用的那個貨架是它自己的一件事，所以它有自己的一整條線而不是塞進策略腳本那一條：
   // 那一條回答「我的東西」，這一條回答「外面有什麼」。市集日後長出搜尋、分類或使用次數時，
   // 長的是這一條，而日常挑策略腳本那條路一行都不會動。
   const strategyScriptMarketplaceApplication = new StrategyScriptMarketplaceApplication(
-    new StrategyScriptMarketplaceService(
-      new StrategyScriptMarketplaceProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new StrategyScriptMarketplaceService(strategyScriptMarketplaceProxy),
     // 它也要問「哪幾支是我的」，而那只有自己的清單答得出來。
-    new StrategyScriptService(new StrategyScriptProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new StrategyScriptService(strategyScriptProxy),
   )
 
   // 送出一次重演與回頭看輪次是後端的兩個入口：前者把要求記成一筆輪次，後者列、看、取消。
   const backtestApplication = new BacktestApplication(
-    new BacktestService(
-      new BacktestProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new BacktestRunProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new BacktestService(backtestProxy, backtestRunProxy),
   )
 
   // 圖表上的指標同時要打後端（算）與碰瀏覽器儲存（記住線色、記住旋鈕調成什麼、
@@ -215,7 +241,7 @@ export default defineNuxtPlugin(() => {
   // 合起來只會得到一個誰都不好懂的萬用儲存。
   const chartIndicatorApplication = new ChartIndicatorApplication(
     new ChartIndicatorService(
-      new IndicatorCalculationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
+      indicatorCalculationProxy,
       new ChartLineColorPreferenceProxy(),
       new StrategyScriptParameterValuePreferenceProxy(),
       new AppliedChartIndicatorPreferenceProxy(),
@@ -225,7 +251,7 @@ export default defineNuxtPlugin(() => {
   // 圖上的繪圖存在帳號裡；這台瀏覽器只剩以前記著、還沒搬進帳號的舊繪圖。
   const chartDrawingApplication = new ChartDrawingApplication(
     new ChartDrawingService(
-      new ChartDrawingBoardProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
+      chartDrawingBoardProxy,
       new DeviceChartDrawingProxy(),
     ),
   )
@@ -245,7 +271,7 @@ export default defineNuxtPlugin(() => {
 
   // 助手是後端的一項能力，因此它只吃 base URL。
   const assistantConversationApplication = new AssistantConversationApplication(
-    new AssistantConversationService(new AssistantConversationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new AssistantConversationService(assistantConversationProxy),
   )
 
   // 「正在看哪一段對話」則要記在這台瀏覽器上。它以前只活在共用的畫面狀態裡，
@@ -274,8 +300,7 @@ export default defineNuxtPlugin(() => {
   // 所以它吃兩個 proxy。記憶那一側刻意是獨立的一個能力，而不是塞進打後端的那一個：
   // 憑證改記在 cookie（好讓伺服器端也判斷得出來）的那一天，換的是它，不是後端那一條。
   const userSessionApplication = new UserSessionApplication(
-    new UserSessionService(
-      new UserProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks), sessionStorageProxy),
+    new UserSessionService(userProxy, sessionStorageProxy),
   )
 
   // 換密碼走的是同一個後端資源（使用者）的另一條路，所以它共用 UserProxy——
@@ -284,46 +309,41 @@ export default defineNuxtPlugin(() => {
   // 要過哪幾關。它也不碰記著的那一份憑證：換完之後那一份已經被後端撤掉了，
   // 而「接下來把人帶去哪」是畫面那一層的編排。
   const passwordChangeApplication = new PasswordChangeApplication(
-    new PasswordChangeService(
-      new UserProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new PasswordChangeService(userProxy),
   )
 
   // 這台系統要怎麼找到一個人，是後端的另一項能力，所以它有自己的一條線。
   // 這一條日後會長出「哪些事情要送出去」，而那時它長的仍然是這一條。
   const telegramDeliveryApplication = new TelegramDeliveryApplication(
-    new TelegramDeliveryService(
-      new TelegramDeliveryProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new TelegramDeliveryService(telegramDeliveryProxy),
   )
 
   const binanceTradingKeyApplication = new BinanceTradingKeyApplication(
-    new BinanceTradingKeyService(
-      new BinanceTradingKeyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new BinanceTradingKeyService(binanceTradingKeyProxy),
   )
 
   const connectorAuthorizationApplication = new ConnectorAuthorizationApplication(
     new ConnectorAuthorizationService(
-      new ConnectorAuthorizationProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
+      connectorAuthorizationProxy,
       new ExternalNavigationProxy()),
   )
 
   const contractTradeJournalApplication = new ContractTradeJournalApplication(
     new ContractTradeJournalService(
-      new ContractTradeRecordProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new TradingStrategyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new KCandleContractProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+      contractTradeRecordProxy,
+      tradingStrategyProxy,
+      kCandleContractProxy),
   )
 
   const spotTradeJournalApplication = new SpotTradeJournalApplication(
     new SpotTradeJournalService(
-      new SpotTradeRecordProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new TradingStrategyProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new KCandleProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+      spotTradeRecordProxy,
+      tradingStrategyProxy,
+      kCandleProxy),
   )
 
   const tradeJournalSettingApplication = new TradeJournalSettingApplication(
-    new TradeJournalSettingService(
-      new TradeJournalSettingProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new TradeTagProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new TradeJournalSettingService(tradeJournalSettingProxy, tradeTagProxy),
   )
 
   // 現在這個寬度代表什麼。它連瀏覽器儲存都不碰——問的是視窗本身，
@@ -352,9 +372,7 @@ export default defineNuxtPlugin(() => {
   )
 
   const symbolScreeningApplication = new SymbolScreeningApplication(
-    new SymbolScreeningService(
-      new SymbolScreeningProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks),
-      new StrategyScriptProxy(backendBaseUrl, sessionStorageProxy, backendRequestHooks)),
+    new SymbolScreeningService(symbolScreeningProxy, strategyScriptProxy),
   )
 
   return {

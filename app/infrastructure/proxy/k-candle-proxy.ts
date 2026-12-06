@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type { IKCandleProxy } from '~/domain/interface/i-k-candle-proxy'
+import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-proxy'
 import type { KCandleQueryDomain } from '~/domain/models/domains/k-candle-query-domain'
 import type { KCandleWriteDomain } from '~/domain/models/domains/k-candle-write-domain'
 import type { KCandleIdentityVo } from '~/domain/models/vo/k-candle-identity-vo'
@@ -8,6 +9,7 @@ import { KCandleSeriesVo } from '~/domain/models/vo/k-candle-series-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { KCandle } from '~/domain/models/entities/k-candle'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 import { InFlightRequestSharing } from '~/infrastructure/proxy/in-flight-request-sharing'
 
 const K_CANDLES_ENDPOINT = '/k-candles'
@@ -65,6 +67,15 @@ type KCandleRequest = Record<string, string | null>
 export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
   private readonly seriesRequests = new InFlightRequestSharing<KCandleSeriesVo>()
 
+  constructor(
+    baseUrl: string,
+    sessionStorageProxy: ISessionStorageProxy,
+    hooks: BackendRequestHooks = new BackendRequestHooks(),
+    private readonly onTradingSymbolsChanged: () => void = () => {},
+  ) {
+    super(baseUrl, sessionStorageProxy, hooks)
+  }
+
   async findKCandlesInRange(kCandleQueryDomain: KCandleQueryDomain): Promise<KCandle[]> {
     const kCandleWires = await this.requestBackend<KCandleWire[]>(K_CANDLES_ENDPOINT, {
       query: {
@@ -105,6 +116,7 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
       method: 'POST',
       body: this.toRequest(kCandleWriteDomain),
     })
+    this.onTradingSymbolsChanged()
 
     return this.toKCandle(kCandleWire)
   }
@@ -120,6 +132,7 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
 
   async deleteKCandle(kCandleIdentityVo: KCandleIdentityVo): Promise<void> {
     await this.requestBackend<null>(this.identityPath(kCandleIdentityVo), { method: 'DELETE' })
+    this.onTradingSymbolsChanged()
   }
 
   async catchUpSymbol(symbol: string): Promise<number> {
@@ -127,6 +140,7 @@ export class KCandleProxy extends BackendApiProxy implements IKCandleProxy {
       K_CANDLE_BACKFILL_ENDPOINT,
       { method: 'POST', body: { symbol }, timeoutMs: CATCH_UP_SYMBOL_TIMEOUT_MILLISECONDS },
     )
+    this.onTradingSymbolsChanged()
 
     return report.symbolReports.reduce(
       (collected, symbolReport) => collected + symbolReport.storedCount, 0)

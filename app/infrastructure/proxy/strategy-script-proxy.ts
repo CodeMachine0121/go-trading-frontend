@@ -7,9 +7,11 @@ import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rej
 import { StrategyScriptNameConflictError } from '~/domain/errors/strategy-script-name-conflict-error'
 import { StrategyScriptNotFoundError } from '~/domain/errors/strategy-script-not-found-error'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import { ShortTtlCache } from '~/infrastructure/proxy/short-ttl-cache'
 import type { StrategyScriptUsage } from '~/domain/models/vo/strategy-script-usage-vo'
 
 const STRATEGIES_ENDPOINT = '/strategy-scripts'
+const STRATEGY_SCRIPTS_CACHE_TTL_MILLISECONDS = 30_000
 
 /** 後端用這兩個狀態碼分別表示「名稱被佔用」與「沒有這一支」。只有這裡需要知道。 */
 const NAME_CONFLICT_STATUS = 409
@@ -57,26 +59,38 @@ type AvailableStrategyScriptsWire = {
 
 /** Proxy：打策略腳本端點，並把「名稱被佔用」與「找不到那一支」從一般的拒絕裡分出來。 */
 export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScriptProxy {
+  private readonly cache = new ShortTtlCache<{
+    mine: StrategyScript[]
+    adopted: PublishedStrategyScript[]
+  }>(STRATEGY_SCRIPTS_CACHE_TTL_MILLISECONDS)
+
   async listAvailableStrategyScripts(
     signal?: AbortSignal,
   ): Promise<{ mine: StrategyScript[], adopted: PublishedStrategyScript[] }> {
-    const availableWire = await this.requestBackend<AvailableStrategyScriptsWire>(STRATEGIES_ENDPOINT, { signal })
+    return this.cache.getOrLoad(async (sharedSignal) => {
+      const availableWire = await this.requestBackend<AvailableStrategyScriptsWire>(
+        STRATEGIES_ENDPOINT, { signal: sharedSignal })
 
-    return {
-      mine: (availableWire.mine ?? []).map(strategyScriptWire => this.toStrategyScript(strategyScriptWire)),
-      // 副本不記得是誰分享、何時分享的，就照實留成沒有，不拿別的時刻頂替。
-      adopted: (availableWire.adopted ?? []).map(adoptedWire => new PublishedStrategyScript(
-        adoptedWire.id,
-        adoptedWire.name,
-        adoptedWire.description ?? '',
-        adoptedWire.resultType,
-        null,
-        null,
-        this.toParameterDtos(adoptedWire.parameters),
-        adoptedWire.marketDataKind ?? 'kCandle',
-        adoptedWire.usage ?? '',
-      )),
-    }
+      return {
+        mine: (availableWire.mine ?? []).map(strategyScriptWire => this.toStrategyScript(strategyScriptWire)),
+        // 副本不記得是誰分享、何時分享的，就照實留成沒有，不拿別的時刻頂替。
+        adopted: (availableWire.adopted ?? []).map(adoptedWire => new PublishedStrategyScript(
+          adoptedWire.id,
+          adoptedWire.name,
+          adoptedWire.description ?? '',
+          adoptedWire.resultType,
+          null,
+          null,
+          this.toParameterDtos(adoptedWire.parameters),
+          adoptedWire.marketDataKind ?? 'kCandle',
+          adoptedWire.usage ?? '',
+        )),
+      }
+    }, signal)
+  }
+
+  invalidateCache(): void {
+    this.cache.invalidate()
   }
 
   async createStrategyScript(strategyScriptWriteDomain: StrategyScriptWriteDomain): Promise<StrategyScript> {
@@ -97,6 +111,7 @@ export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScr
     try {
       await this.requestBackend<StrategyScriptWire>(
         `${STRATEGIES_ENDPOINT}/${id}/usage`, { method: 'PUT', body: { usage } })
+      this.cache.invalidate()
     }
     catch (error: unknown) {
       throw this.strategyScriptFailureOf(error)
@@ -114,6 +129,7 @@ export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScr
   async deleteStrategyScript(id: number): Promise<void> {
     try {
       await this.requestBackend<null>(`${STRATEGIES_ENDPOINT}/${id}`, { method: 'DELETE' })
+      this.cache.invalidate()
     }
     catch (error: unknown) {
       throw this.strategyScriptFailureOf(error)
@@ -128,6 +144,7 @@ export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScr
     try {
       await this.requestBackend<null>(
         `${STRATEGIES_ENDPOINT}/${id}/publication`, { method })
+      this.cache.invalidate()
     }
     catch (error: unknown) {
       throw this.strategyScriptFailureOf(error)
@@ -162,6 +179,8 @@ export class StrategyScriptProxy extends BackendApiProxy implements IStrategyScr
           })),
         },
       })
+
+      this.cache.invalidate()
 
       return this.toStrategyScript(strategyScriptWire)
     }

@@ -1,3 +1,4 @@
+import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-proxy'
 import type { IUserProxy } from '~/domain/interface/i-user-proxy'
 import { Session } from '~/domain/models/entities/session'
 import { SignedInUser } from '~/domain/models/entities/signed-in-user'
@@ -11,6 +12,7 @@ import { AuthenticationRequiredError } from '~/domain/errors/authentication-requ
 import { CurrentPasswordRejectedError } from '~/domain/errors/current-password-rejected-error'
 import { SignInLockedError } from '~/domain/errors/sign-in-locked-error'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 
 const USERS_ENDPOINT = '/users'
 const SESSIONS_ENDPOINT = '/sessions'
@@ -69,12 +71,22 @@ type SessionWire = {
  * 後端簽不出憑證則什麼都不必改——那不是他的問題。
  */
 export class UserProxy extends BackendApiProxy implements IUserProxy {
+  constructor(
+    baseUrl: string,
+    sessionStorageProxy: ISessionStorageProxy,
+    hooks: BackendRequestHooks = new BackendRequestHooks(),
+    private readonly onSessionChanged: () => void = () => {},
+  ) {
+    super(baseUrl, sessionStorageProxy, hooks)
+  }
+
   async registerUser(email: string, password: string): Promise<SignedInUser> {
     try {
       const signedInUserWire = await this.requestBackend<SignedInUserWire>(USERS_ENDPOINT, {
         method: 'POST',
         body: { email, password },
       })
+      this.onSessionChanged()
 
       return this.toSignedInUser(signedInUserWire)
     }
@@ -85,13 +97,16 @@ export class UserProxy extends BackendApiProxy implements IUserProxy {
 
   async signIn(email: string, password: string): Promise<Session> {
     try {
-      return this.toSession(await this.requestBackend<SessionWire>(SESSIONS_ENDPOINT, {
+      const session = this.toSession(await this.requestBackend<SessionWire>(SESSIONS_ENDPOINT, {
         method: 'POST',
         body: { email, password },
         // 這裡被拒代表帳密對不上，不是一段登入過期了。交給共同出口去解讀，
         // 就會在登入畫面上把「密碼打錯」演成一次被登出。
         refusalMeansSignedOut: false,
       }))
+      this.onSessionChanged()
+
+      return session
     }
     catch (error: unknown) {
       throw this.signInFailureOf(error)
@@ -121,10 +136,15 @@ export class UserProxy extends BackendApiProxy implements IUserProxy {
   }
 
   async revokeSession(refreshToken: string): Promise<void> {
-    await this.requestBackend<null>(SESSION_REVOCATION_ENDPOINT, {
-      method: 'POST',
-      body: { refreshToken },
-    })
+    try {
+      await this.requestBackend<null>(SESSION_REVOCATION_ENDPOINT, {
+        method: 'POST',
+        body: { refreshToken },
+      })
+    }
+    finally {
+      this.onSessionChanged()
+    }
   }
 
   async fetchSignedInUser(accessToken: string): Promise<SignedInUser> {

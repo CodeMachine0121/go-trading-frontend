@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StrategyScriptMarketplaceProxy } from '~/infrastructure/proxy/strategy-script-marketplace-proxy'
+import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 import { signedInSessionStorage } from '../../fixtures/session-storage'
 
 const BASE_URL = 'http://localhost:8080'
@@ -33,5 +34,16 @@ describe('StrategyScriptMarketplaceProxy：市集上的訂單流價位寬度', (
     const marketplace = await new StrategyScriptMarketplaceProxy(BASE_URL, signedInSessionStorage()).browseMarketplace()
 
     expect(marketplace[0]?.parameters.map(parameter => parameter.kind)).toEqual(['orderFlowPriceStep'])
+  })
+
+  it('加入市集策略腳本成功後通知外部快取失效', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(null))
+    const onAdopted = vi.fn()
+    const proxy = new StrategyScriptMarketplaceProxy(
+      BASE_URL, signedInSessionStorage(), new BackendRequestHooks(), onAdopted)
+
+    await proxy.adoptStrategyScript(9)
+
+    expect(onAdopted).toHaveBeenCalledTimes(1)
   })
 })

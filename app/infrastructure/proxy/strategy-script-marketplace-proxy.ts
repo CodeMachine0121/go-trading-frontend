@@ -1,9 +1,11 @@
+import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-proxy'
 import type { IStrategyScriptMarketplaceProxy } from '~/domain/interface/i-strategy-script-marketplace-proxy'
 import { PublishedStrategyScript } from '~/domain/models/entities/published-strategy-script'
 import { StrategyScriptParameterDto, STRATEGY_PARAMETER_KINDS } from '~/domain/models/dto/strategy-script-parameter-dto'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
 import { StrategyScriptNotFoundError } from '~/domain/errors/strategy-script-not-found-error'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 
 const MARKETPLACE_ENDPOINT = '/marketplace/strategy-scripts'
 
@@ -27,6 +29,15 @@ type PublishedStrategyScriptWire = {
 
 /** Proxy：打市集端點，並把「市集上沒有這一支」從一般的拒絕裡分出來。 */
 export class StrategyScriptMarketplaceProxy extends BackendApiProxy implements IStrategyScriptMarketplaceProxy {
+  constructor(
+    baseUrl: string,
+    sessionStorageProxy: ISessionStorageProxy,
+    hooks: BackendRequestHooks = new BackendRequestHooks(),
+    private readonly onStrategyScriptAdopted: () => void = () => {},
+  ) {
+    super(baseUrl, sessionStorageProxy, hooks)
+  }
+
   async browseMarketplace(): Promise<PublishedStrategyScript[]> {
     const publishedWires
       = await this.requestBackend<PublishedStrategyScriptWire[]>(MARKETPLACE_ENDPOINT)
@@ -38,6 +49,7 @@ export class StrategyScriptMarketplaceProxy extends BackendApiProxy implements I
   async adoptStrategyScript(id: number): Promise<void> {
     try {
       await this.requestBackend<null>(`${MARKETPLACE_ENDPOINT}/${id}/adoption`, { method: 'POST' })
+      this.onStrategyScriptAdopted()
     }
     catch (error: unknown) {
       throw this.marketplaceFailureOf(error)

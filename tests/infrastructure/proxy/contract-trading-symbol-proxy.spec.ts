@@ -5,6 +5,7 @@ import { signedInSessionStorage, SIGNED_IN_HEADERS } from '../../fixtures/sessio
 const BASE_URL = 'http://localhost:8080'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -28,5 +29,28 @@ describe('ContractTradingSymbolProxy', () => {
     )
     expect(contractTradingSymbols.map(contract => [contract.symbol, contract.isWatched]))
       .toEqual([['BTCUSDT', true], ['1000SHIBUSDT', false]])
+  })
+
+  it('60 秒內命中短 TTL 快取，過期或失效後重新向後端讀取', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce([{ symbol: 'BTCUSDT', isWatched: true }])
+      .mockResolvedValueOnce([{ symbol: 'ETHUSDT', isWatched: true }])
+      .mockResolvedValueOnce([{ symbol: 'SOLUSDT', isWatched: false }])
+    vi.stubGlobal('$fetch', fetchMock)
+    const proxy = new ContractTradingSymbolProxy(BASE_URL, signedInSessionStorage())
+
+    expect((await proxy.findContractTradingSymbols()).map(one => one.symbol)).toEqual(['BTCUSDT'])
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect((await proxy.findContractTradingSymbols()).map(one => one.symbol)).toEqual(['BTCUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await proxy.findContractTradingSymbols()).map(one => one.symbol)).toEqual(['ETHUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    proxy.invalidateCache()
+    expect((await proxy.findContractTradingSymbols()).map(one => one.symbol)).toEqual(['SOLUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })
