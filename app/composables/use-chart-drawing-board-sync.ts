@@ -213,6 +213,7 @@ export function useChartDrawingBoardSync(
   watch(symbol, (nextSymbol) => {
     loadController?.abort()
     loadController = null
+    loadInFlight = false
     const previousBoard = board.value
     if (saveTimer !== null) {
       clearTimeout(saveTimer)
