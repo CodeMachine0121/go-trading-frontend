@@ -151,9 +151,9 @@ describe('InFlightRequestSharing：多等待者引用計數中止', () => {
   it('兩位等待者中只有一位中止時，只拒絕那一位，底層請求不中止且另一位照常拿到結果', async () => {
     const sharing = new InFlightRequestSharing<string>()
     let resolveRequest: (value: string) => void = () => {}
-    let capturedSignal: AbortSignal | undefined = undefined
+    const capturedSignals: AbortSignal[] = []
     const request = vi.fn((signal: AbortSignal) => {
-      capturedSignal = signal
+      capturedSignals.push(signal)
       return new Promise<string>((resolve) => {
         resolveRequest = resolve
       })
@@ -167,7 +167,7 @@ describe('InFlightRequestSharing：多等待者引用計數中止', () => {
     firstController.abort()
 
     await expect(first).rejects.toBeInstanceOf(RequestAbortedError)
-    expect(capturedSignal?.aborted).toBe(false)
+    expect(capturedSignals[0]?.aborted).toBe(false)
 
     resolveRequest('shared-result')
     await expect(second).resolves.toBe('shared-result')

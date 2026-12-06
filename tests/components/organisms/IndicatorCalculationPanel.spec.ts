@@ -105,7 +105,7 @@ async function fillAndSubmit(
 }
 
 describe('IndicatorCalculationPanel', () => {
-  it('每個去處只有一顆執行鍵', () => {
+  it('每個去處只有一顆執行鍵', async () => {
     // 這一條是補的：把執行條件從側欄改成橫列時，欄位整組搬了過來——
     // 而那一組裡本來就有一顆送出鈕，於是畫面上同時站著兩顆。
     // 測試沒紅，因為兩顆共用同一個識別字，而取第一個相符的從來不會抱怨有第二個。
@@ -116,6 +116,11 @@ describe('IndicatorCalculationPanel', () => {
     // 手機底下那一條的「執行」不在任何一個去處裡面：它送出的是看得見的那個去處的表單，
     // 所以這裡只數表單裡面的。
     const wrapper = mountPanel(buildProxy())
+
+    expect(wrapper.findAll('[data-testid="calculate-button"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="run-backtest-button"]')).toHaveLength(0)
+
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     expect(wrapper.findAll('[data-testid="calculate-button"]')).toHaveLength(1)
     expect(wrapper.findAll('[data-testid="run-backtest-button"]')).toHaveLength(1)
