@@ -383,4 +383,34 @@ describe('useStrategyBots 的立即運算', () => {
     expect(bots.failureMessage.value?.in('zh-TW')).toContain('正在跑一輪')
     expect(bots.expandedBotId.value).toBeNull()
   })
+
+  it('以回傳的機器人資料就地更新該列並載入紀錄，不重打 listStrategyBots', async () => {
+    strategyBotApplication.listStrategyBots.mockResolvedValue([botDto(3, '早盤突破', false), botDto(4, '午盤回檔', false)])
+    strategyBotApplication.runRoundNow.mockResolvedValue(botDto(3, '早盤突破', true))
+    strategyBotApplication.listRunRecords.mockResolvedValue([])
+
+    const bots = botsUnderTest()
+    await bots.load()
+    strategyBotApplication.listStrategyBots.mockClear()
+
+    await bots.runNow(3)
+
+    expect(strategyBotApplication.listStrategyBots).not.toHaveBeenCalled()
+    expect(bots.strategyBots.value.find(bot => bot.id === 3)?.runState.isRunning).toBe(true)
+    expect(bots.expandedBotId.value).toBe(3)
+    expect(strategyBotApplication.listRunRecords).toHaveBeenCalledWith(new StrategyBotRunRecordQueryDto(3, null))
+  })
+
+  it('沒設定 Telegram 時立起設定旗標且不展開歷史、不重打清單', async () => {
+    strategyBotApplication.runRoundNow.mockRejectedValue(
+      new TelegramNotConfiguredError('要先完成 Telegram 設定'))
+
+    const bots = botsUnderTest()
+    await bots.runNow(3)
+
+    expect(bots.deliveryNotConfigured.value).toBe(true)
+    expect(bots.failureMessage.value).toBeNull()
+    expect(bots.expandedBotId.value).toBeNull()
+    expect(strategyBotApplication.listStrategyBots).not.toHaveBeenCalled()
+  })
 })
