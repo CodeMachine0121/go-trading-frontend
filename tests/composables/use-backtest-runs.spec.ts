@@ -5,6 +5,7 @@ import { BacktestRunListQueryDto } from '~/domain/models/dto/backtest-run-list-q
 import { BacktestRunPageDto } from '~/domain/models/dto/backtest-run-page-dto'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
 import { BacktestRunAlreadyEndedError } from '~/domain/errors/backtest-run-already-ended-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { buildBacktestRun } from '../fixtures/backtest-run'
 
 /** 有輪次還沒結束時，列表每隔這麼久回頭重讀一次。與 composable 裡那個常數同一個值。 */
@@ -27,8 +28,11 @@ function pageOf(...runs: ReturnType<typeof runDto>[]) {
   return new BacktestRunPageDto(runs, runs.length)
 }
 
-function runsUnderTest(scope: BacktestRunListQueryDto | Ref<BacktestRunListQueryDto> = new BacktestRunListQueryDto()) {
-  return useBacktestRuns(applicationMock as unknown as Parameters<typeof useBacktestRuns>[0], scope)
+function runsUnderTest(
+  scope: BacktestRunListQueryDto | Ref<BacktestRunListQueryDto> = new BacktestRunListQueryDto(),
+  active: boolean | Ref<boolean> = true,
+) {
+  return useBacktestRuns(applicationMock as unknown as Parameters<typeof useBacktestRuns>[0], scope, active)
 }
 
 beforeEach(() => {
@@ -292,5 +296,83 @@ describe('useBacktestRuns 取消與翻頁', () => {
     await list.showMore()
 
     expect(applicationMock.listRuns.mock.calls[1]![0]).toEqual(expect.objectContaining({ limit: 40 }))
+  })
+})
+
+describe('useBacktestRuns 隱藏暫停與重新啟用', () => {
+  it('active 切為 false 時暫停輪詢並中止在途刷新；切回 true 時立刻刷新並恢復輪詢', async () => {
+    applicationMock.listRuns.mockResolvedValue(pageOf(runDto(40, 'running', 20)))
+    const signals: AbortSignal[] = []
+    applicationMock.refreshRuns
+      .mockImplementationOnce((_query: BacktestRunListQueryDto, signal?: AbortSignal) => new Promise((_resolve, reject) => {
+        if (signal !== undefined) {
+          signals.push(signal)
+          signal.addEventListener('abort', () => reject(new RequestAbortedError()), { once: true })
+        }
+      }))
+      .mockResolvedValueOnce(pageOf(runDto(40, 'running', 60)))
+      .mockResolvedValueOnce(pageOf(runDto(40, 'succeeded')))
+
+    const active = ref(true)
+    const scope = effectScope()
+    const list = scope.run(() => runsUnderTest(new BacktestRunListQueryDto(), active))!
+    await list.load()
+
+    // 觸發一次在途 refreshRuns，接著隱藏面板。
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MILLISECONDS)
+    expect(applicationMock.refreshRuns).toHaveBeenCalledTimes(1)
+
+    active.value = false
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(signals[0]?.aborted).toBe(true)
+    expect(list.failureMessage.value).toBeNull()
+
+    // 隱藏期間不再發送輪詢請求。
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MILLISECONDS * 3)
+    expect(applicationMock.refreshRuns).toHaveBeenCalledTimes(1)
+
+    // 切回可見時立刻刷新一次，並在 3 秒後恢復輪詢直到結束。
+    active.value = true
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(applicationMock.refreshRuns).toHaveBeenCalledTimes(2)
+    expect(list.runs.value[0]?.progressPercent).toBe(60)
+
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MILLISECONDS)
+    expect(applicationMock.refreshRuns).toHaveBeenCalledTimes(3)
+    expect(list.runs.value[0]?.status).toBe('succeeded')
+    scope.stop()
+  })
+
+  it('隱藏期間範圍變更先不發請求，切回可見時立刻以新範圍重新載入', async () => {
+    applicationMock.listRuns
+      .mockResolvedValueOnce(pageOf(runDto(40, 'succeeded')))
+      .mockResolvedValueOnce(pageOf(runDto(51, 'running', 10)))
+
+    const queryScope = ref(new BacktestRunListQueryDto(null, 1))
+    const active = ref(true)
+    const scope = effectScope()
+    const list = scope.run(() => runsUnderTest(queryScope, active))!
+    await list.load()
+    expect(applicationMock.listRuns).toHaveBeenCalledTimes(1)
+
+    active.value = false
+    await nextTick()
+
+    queryScope.value = new BacktestRunListQueryDto(null, 2)
+    await nextTick()
+    expect(applicationMock.listRuns).toHaveBeenCalledTimes(1)
+
+    active.value = true
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(applicationMock.listRuns).toHaveBeenCalledTimes(2)
+    expect(applicationMock.listRuns.mock.calls[1]![0]).toEqual(
+      expect.objectContaining({ strategyScriptId: 2 }))
+    expect(list.runs.value.map(run => run.id)).toEqual([51])
+    scope.stop()
   })
 })

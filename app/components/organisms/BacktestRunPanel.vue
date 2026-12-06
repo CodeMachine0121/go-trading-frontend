@@ -12,17 +12,19 @@ import { useBacktestRunDetail } from '~/composables/use-backtest-run-detail'
 
 // 有機體：「我的回測」那一塊——依範圍列輪次、自己跟著進度、取消、翻頁、點開看成績單。
 // 剛送出的那一筆由使用端交進來，插到最上面。
-const { backtestApplication, timeZone, scope, emptyMessage, submittedRun = null } = defineProps<{
+const { backtestApplication, timeZone, scope, emptyMessage, submittedRun = null, active = true } = defineProps<{
   backtestApplication: BacktestApplication
   timeZone: TimeZoneDto
   scope: BacktestRunListQueryDto
   emptyMessage: string
   submittedRun?: BacktestRunDto | null
+  /** 目前這個面板是否可見：隱藏時暫停輪詢並延後範圍重讀。 */
+  active?: boolean
 }>()
 
 const { t } = useI18n()
 
-const runList = useBacktestRuns(backtestApplication, () => scope)
+const runList = useBacktestRuns(backtestApplication, () => scope, () => active)
 const runDetail = useBacktestRunDetail(backtestApplication)
 
 onMounted(() => {

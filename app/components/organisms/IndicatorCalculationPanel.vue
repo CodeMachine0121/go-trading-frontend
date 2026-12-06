@@ -99,6 +99,12 @@ const workbenchDestinations = computed(() => [
 const workbench = indicatorCalculationApplication.describeStrategyScriptWorkbench(marketDataKind)
 
 const destination = ref<string>('indicatorPreview')
+const backtestVisited = ref(false)
+watch(destination, (nextDestination) => {
+  if (nextDestination === 'backtest') {
+    backtestVisited.value = true
+  }
+})
 
 /**
  * 工作區被整份換掉了幾次。
@@ -983,12 +989,13 @@ defineExpose({ hasUnsavedDraft: () => strategyScriptLibrary.hasUnsavedDraft() })
       </form>
 
       <StrategyScriptBacktestPane
-        v-if="workbench.offersBacktest"
+        v-if="workbench.offersBacktest && backtestVisited"
         v-show="destination === 'backtest'"
         :id="backtestFormId"
         ref="backtestPane"
         v-model:symbol="symbol"
         v-model:aggregation-interval="aggregationInterval"
+        :active="destination === 'backtest'"
         :backtest-application="backtestApplication"
         :trading-symbol-application="tradingSymbolApplication"
         :time-zone="timeZone"

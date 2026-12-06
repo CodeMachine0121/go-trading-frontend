@@ -36,6 +36,7 @@ const {
   backendUnreachable = false,
   marketDataKind = 'kCandle',
   replaysOnContractAccount = false,
+  active = true,
 } = defineProps<{
   backtestApplication: BacktestApplication
   tradingSymbolApplication: TradingSymbolApplication
@@ -55,6 +56,8 @@ const {
   marketDataKind?: MarketDataKind
   /** 這一份是合約交易策略：在合約帳戶上重演，多問槓桿、滑點與這一次的交易模式。 */
   replaysOnContractAccount?: boolean
+  /** 目前這個分頁是否可見；隱藏時暫停下方回測列表輪詢。 */
+  active?: boolean
 }>()
 
 const symbol = ref('')
@@ -329,6 +332,7 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
       :scope="runScope"
       :empty-message="t('backtest.runs.emptyHere')"
       :submitted-run="backtestRun.result.value"
+      :active="active"
     />
 
     <BacktestRuleGuideDialog

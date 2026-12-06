@@ -46,6 +46,7 @@ const {
   backendUnreachable = false,
   marketDataKind = 'kCandle',
   replaysOnContractAccount = false,
+  active = true,
 } = defineProps<{
   backtestApplication: BacktestApplication
   tradingSymbolApplication: TradingSymbolApplication
@@ -76,6 +77,8 @@ const {
    * 成績單與明細多出合約那幾格。由工作區的行情種類說，不由這裡比對。
    */
   replaysOnContractAccount?: boolean
+  /** 目前這個分頁是否可見；隱藏時暫停下方回測列表輪詢。 */
+  active?: boolean
 }>()
 
 // 市場與彙總刻度是兩個去處共用的那一份，所以是雙向繫結而不是自己的狀態：
@@ -381,6 +384,7 @@ function buildRequest(): BacktestRequestDto {
         :scope="runScope"
         :empty-message="t('backtest.runs.emptyHere')"
         :submitted-run="backtestRun.result.value"
+        :active="active"
       />
     </div>
 

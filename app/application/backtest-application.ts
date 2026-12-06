@@ -43,12 +43,12 @@ export class BacktestApplication {
     return this.backtestService.submitContractTradingStrategyBacktest(requestDto, termsDto)
   }
 
-  async listRuns(queryDto: BacktestRunListQueryDto): Promise<BacktestRunPageDto> {
-    return this.backtestService.listRuns(queryDto)
+  async listRuns(queryDto: BacktestRunListQueryDto, signal?: AbortSignal): Promise<BacktestRunPageDto> {
+    return this.backtestService.listRuns(queryDto, signal)
   }
 
-  async refreshRuns(queryDto: BacktestRunListQueryDto): Promise<BacktestRunPageDto> {
-    return this.backtestService.refreshRuns(queryDto)
+  async refreshRuns(queryDto: BacktestRunListQueryDto, signal?: AbortSignal): Promise<BacktestRunPageDto> {
+    return this.backtestService.refreshRuns(queryDto, signal)
   }
 
   grownQuery(queryDto: BacktestRunListQueryDto): BacktestRunListQueryDto {

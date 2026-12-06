@@ -76,17 +76,23 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
       .toBe('true')
   })
 
-  it('兩個去處都掛著，只有一個看得見', async () => {
-    // 用 v-show 而不是 v-if：填到一半的回測條件與已經算出來的結果都必須留著。
+  it('首次點開回測分頁前不掛載；點開後掛載，切回預覽保留狀態並隱藏', async () => {
     const wrapper = mountPanel()
     await settle()
 
-    expect(backtestPane(wrapper).exists()).toBe(true)
-    expect(backtestPane(wrapper).attributes('style')).toContain('display: none')
+    expect(backtestPane(wrapper).exists()).toBe(false)
 
     await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
+    expect(backtestPane(wrapper).exists()).toBe(true)
+    expect(backtestPane(wrapper).props('active')).toBe(true)
     expect(backtestPane(wrapper).attributes('style') ?? '').not.toContain('display: none')
+
+    await wrapper.get('[data-testid="tab-indicatorPreview"]').trigger('click')
+
+    expect(backtestPane(wrapper).exists()).toBe(true)
+    expect(backtestPane(wrapper).props('active')).toBe(false)
+    expect(backtestPane(wrapper).attributes('style')).toContain('display: none')
   })
 
   it('切換去處不會弄丟寫到一半的算式', async () => {
@@ -115,8 +121,11 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
     expect(workbench.find('[data-testid="calculate-button"]').exists()).toBe(false)
 
     expect(outcome.find('[data-testid="calculate-button"]').exists()).toBe(true)
-    expect(outcome.find('[data-testid="run-backtest-button"]').exists()).toBe(true)
+    expect(outcome.find('[data-testid="run-backtest-button"]').exists()).toBe(false)
     expect(outcome.find('[data-testid="script"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
+    expect(outcome.find('[data-testid="run-backtest-button"]').exists()).toBe(true)
   })
 
   it('切過去再切回來，填到一半的回測條件一格都沒掉', async () => {
@@ -142,6 +151,7 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
   it('算式是共用的那一份，回測看到的就是編輯區裡那一段', async () => {
     const wrapper = mountPanel()
     await typeScript(wrapper, WHOLE_SCRIPT)
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     expect(backtestPane(wrapper).props('script')).toContain(WHOLE_SCRIPT)
   })
@@ -149,6 +159,7 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
   it('市場改在哪一邊，另一邊看到的就是改過的', async () => {
     const wrapper = mountPanel()
     await settle()
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     backtestPane(wrapper).vm.$emit('update:symbol', 'ETHUSDT')
     await wrapper.vm.$nextTick()
@@ -160,6 +171,7 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
   it('彙總刻度同樣是共用的那一份', async () => {
     const wrapper = mountPanel()
     await settle()
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     await wrapper.get('[data-testid="aggregation-interval-select"]').setValue('1h')
 
@@ -169,6 +181,7 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
   it('參數宣告也是共用的那一份', async () => {
     const wrapper = mountPanel()
     await settle()
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     await wrapper.get('[data-testid="add-parameter-button"]').trigger('click')
 
@@ -185,6 +198,7 @@ describe('IndicatorCalculationPanel 的兩個去處', () => {
     })
     const wrapper = mountPanel(strategyScriptApplication)
     await settle()
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
 
     const generationBefore = backtestPane(wrapper).props('workspaceGeneration')
     await wrapper.get('[data-testid="strategy-script-picker-select"]').setValue('7')
