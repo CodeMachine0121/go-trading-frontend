@@ -12,6 +12,7 @@ import { STRATEGY_SCRIPT_USAGES } from '~/domain/models/vo/strategy-script-usage
 import { StrategyScriptUsageDomain } from '~/domain/models/domains/strategy-script-usage-domain'
 import type { StrategyScriptUsageOptionDto } from '~/domain/models/dto/strategy-script-usage-option-dto'
 import { SignalSourceChoicesDomain } from '~/domain/models/domains/signal-source-choices-domain'
+import { SignalSourceChoicesByKindDto } from '~/domain/models/dto/signal-source-choices-by-kind-dto'
 import type { SignalSourceChoicesDto } from '~/domain/models/dto/signal-source-choices-dto'
 /**
  * Domain Service：策略腳本的編排。
@@ -60,6 +61,24 @@ export class StrategyScriptService {
     const wantedKind = new MarketDataKindDomain(marketDataKind)
 
     return new SignalSourceChoicesDomain(await this.readAvailable(kind => wantedKind.isSameAs(kind), signal)).toDto()
+  }
+
+  /**
+   * 一次取回全部策略腳本並在記憶體中分成現貨與合約兩份訊號來源選項，
+   * 避免工作台平行發出兩次相同的 `GET /strategy-scripts`。
+   */
+  async listAllSignalSourceChoices(signal?: AbortSignal): Promise<SignalSourceChoicesByKindDto> {
+    const all = await this.readAvailable(() => true, signal)
+    const choicesFor = (marketDataKind: MarketDataKind) => {
+      const wantedKind = new MarketDataKindDomain(marketDataKind)
+
+      return new SignalSourceChoicesDomain(new AvailableStrategyScriptsDto(
+        all.mine.filter(script => wantedKind.isSameAs(new MarketDataKindDomain(script.content.marketDataKind))),
+        all.adopted.filter(published => wantedKind.isSameAs(new MarketDataKindDomain(published.marketDataKind))),
+      )).toDto()
+    }
+
+    return new SignalSourceChoicesByKindDto(choicesFor('kCandle'), choicesFor('contractKCandle'))
   }
 
   /** 兩種清單只差在留下哪幾種行情；讀法與轉成 DTO 的方式完全相同。 */

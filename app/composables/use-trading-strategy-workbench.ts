@@ -1,4 +1,5 @@
 import { LocalizedError } from '~/domain/errors/localized-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import type { StrategyScriptApplication } from '~/application/strategy-script-application'
 import type { TradingStrategyApplication } from '~/application/trading-strategy-application'
 import type { TradingStrategyDto } from '~/domain/models/dto/trading-strategy-dto'
@@ -81,19 +82,35 @@ export function useTradingStrategyWorkbench(
   /** 讀不到那一份。與 `failureMessage` 分開，因為它的下一步是回清單，不是重試。 */
   const missing = ref(false)
   const dirty = ref(false)
+  let loadController: AbortController | null = null
+
+  if (getCurrentScope() !== undefined) {
+    onScopeDispose(() => {
+      loadController?.abort()
+      loadController = null
+    })
+  }
 
   async function load() {
+    loadController?.abort()
+    const controller = new AbortController()
+    loadController = controller
     loading.value = true
     failureMessage.value = null
 
     try {
-      const [tradingStrategy, kCandleChoices, contractChoices] = await Promise.all([
+      const [tradingStrategy, choicesByKind] = await Promise.all([
         tradingStrategyId === null
           ? Promise.resolve(null)
           : tradingStrategyApplication.getTradingStrategy(tradingStrategyId),
-        strategyScriptApplication.listSignalSourceChoices('kCandle'),
-        strategyScriptApplication.listSignalSourceChoices('contractKCandle'),
+        strategyScriptApplication.listAllSignalSourceChoices(controller.signal),
       ])
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      const { kCandle: kCandleChoices, contractKCandle: contractChoices } = choicesByKind
 
       editing.value = tradingStrategy
 
@@ -114,6 +131,9 @@ export function useTradingStrategyWorkbench(
           .map(option => [option.value, option.parameterNames]))
     }
     catch (error: unknown) {
+      if (error instanceof RequestAbortedError || controller.signal.aborted) {
+        return
+      }
       // 要改的那一份不見了與「後端壞了」是兩件事：前者的下一步是回清單，
       // 後者是再試一次。分不出來的話，使用者只會對著一句錯誤重按。
       if (tradingStrategyId !== null) {
@@ -122,7 +142,10 @@ export function useTradingStrategyWorkbench(
       failureMessage.value = messageOf(error)
     }
     finally {
-      loading.value = false
+      if (loadController === controller) {
+        loadController = null
+        loading.value = false
+      }
     }
   }
 
