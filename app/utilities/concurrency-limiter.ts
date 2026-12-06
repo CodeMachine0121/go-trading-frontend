@@ -5,17 +5,44 @@ export class ConcurrencyLimiter {
 
   constructor(private readonly limit: number) {}
 
-  async run<T>(task: () => Promise<T>): Promise<T> {
+  async run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) {
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException('The operation was aborted.', 'AbortError')
+    }
+
     if (this.runningCount < this.limit) {
       this.runningCount += 1
     }
     else {
-      await new Promise<void>((start) => {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          const waitingIndex = this.waitingStarts.indexOf(start)
+          if (waitingIndex !== -1) {
+            this.waitingStarts.splice(waitingIndex, 1)
+          }
+          reject(signal?.reason instanceof Error
+            ? signal.reason
+            : new DOMException('The operation was aborted.', 'AbortError'))
+        }
+        const start = () => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve()
+        }
+
+        signal?.addEventListener('abort', onAbort, { once: true })
         this.waitingStarts.push(start)
       })
     }
 
     try {
+      if (signal?.aborted) {
+        throw signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException('The operation was aborted.', 'AbortError')
+      }
+
       return await task()
     }
     finally {

@@ -1,4 +1,5 @@
 import type { IAssistantConversationProxy } from '~/domain/interface/i-assistant-conversation-proxy'
+import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-proxy'
 import type { AssistantAskDomain } from '~/domain/models/domains/assistant-ask-domain'
 import { AssistantAnswerStarted } from '~/domain/models/entities/assistant-answer-started'
 import { AssistantPendingRevision } from '~/domain/models/entities/assistant-pending-revision'
@@ -14,6 +15,7 @@ import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rej
 import { ConversationNotFoundError } from '~/domain/errors/conversation-not-found-error'
 import { DailyUsageAllowanceExhaustedError } from '~/domain/errors/daily-usage-allowance-exhausted-error'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 
 const CHAT_ENDPOINT = '/chat'
 const CONVERSATIONS_ENDPOINT = '/chat/conversations'
@@ -84,6 +86,15 @@ type ConversationWire = {
  * 助手不可用會變成那一則的失敗原因，從讀回來的對話裡看得到。
  */
 export class AssistantConversationProxy extends BackendApiProxy implements IAssistantConversationProxy {
+  constructor(
+    baseUrl: string,
+    sessionStorageProxy: ISessionStorageProxy,
+    hooks: BackendRequestHooks = new BackendRequestHooks(),
+    private readonly onPendingRevisionConfirmed: () => void = () => {},
+  ) {
+    super(baseUrl, sessionStorageProxy, hooks)
+  }
+
   async ask(assistantAskDomain: AssistantAskDomain): Promise<AssistantAnswerStarted> {
     try {
       const startedWire = await this.requestBackend<AssistantAnswerStartedWire>(CHAT_ENDPOINT, {
@@ -159,7 +170,10 @@ export class AssistantConversationProxy extends BackendApiProxy implements IAssi
   }
 
   async confirmPendingRevision(id: number): Promise<AssistantPendingRevision> {
-    return this.resolvePendingRevision(id, 'confirm')
+    const revision = await this.resolvePendingRevision(id, 'confirm')
+    this.onPendingRevisionConfirmed()
+
+    return revision
   }
 
   async rejectPendingRevision(id: number): Promise<AssistantPendingRevision> {

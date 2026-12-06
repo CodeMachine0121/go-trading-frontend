@@ -45,6 +45,7 @@ function buildFetchError(failure: { status?: number, message?: string }) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -105,7 +106,10 @@ describe('StrategyScriptProxy.listStrategyScripts', () => {
 
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).listAvailableStrategyScripts()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', { headers: SIGNED_IN_HEADERS })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/strategy-scripts',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('連不上後端時說得出來', async () => {
@@ -123,7 +127,7 @@ describe('StrategyScriptProxy.createStrategyScript', () => {
 
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).createStrategyScript(writeDomainOf())
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/strategy-scripts', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       method: 'POST',
       body: {
@@ -139,7 +143,7 @@ describe('StrategyScriptProxy.createStrategyScript', () => {
         // 「沒有旋鈕」與「這次不提旋鈕」在改寫時是兩件事。
         parameters: [],
       },
-    })
+    }))
   })
 
   it('回傳後端存下來的那一支，含它給的識別碼', async () => {
@@ -198,7 +202,9 @@ describe('StrategyScriptProxy.deleteStrategyScript', () => {
     await new StrategyScriptProxy(BASE_URL, signedInSessionStorage()).deleteStrategyScript(7)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8080/strategy-scripts/7', { headers: SIGNED_IN_HEADERS, method: 'DELETE' })
+      'http://localhost:8080/strategy-scripts/7',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS, method: 'DELETE' }),
+    )
   })
 
   it('找不到那一支時說的是找不到', async () => {
@@ -352,5 +358,70 @@ describe('StrategyScriptProxy 說出每一支吃哪一種行情', () => {
         'OI 背離', new StrategyScriptContentDto('sum := 0.0', 'float', [], 'contractKCandle'))))
 
     expect(fetchMock.mock.calls[0]?.[1].body.marketDataKind).toBe('contractKCandle')
+  })
+})
+
+describe('StrategyScriptProxy 短 TTL 快取與寫入失效', () => {
+  it('30 秒內命中快取，到期後重新讀取', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ mine: [strategyScriptWireOf(1, '第一版')], adopted: [] })
+      .mockResolvedValueOnce({ mine: [strategyScriptWireOf(1, '第二版')], adopted: [] })
+    vi.stubGlobal('$fetch', fetchMock)
+    const proxy = new StrategyScriptProxy(BASE_URL, signedInSessionStorage())
+
+    expect((await proxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('第一版')
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect((await proxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('第一版')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await proxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('第二版')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    {
+      name: 'createStrategyScript',
+      mutate: (proxy: StrategyScriptProxy) => proxy.createStrategyScript(writeDomainOf()),
+      mutationResponse: strategyScriptWireOf(7, '二十根均線'),
+    },
+    {
+      name: 'updateStrategyScript',
+      mutate: (proxy: StrategyScriptProxy) => proxy.updateStrategyScript(writeDomainOf(7)),
+      mutationResponse: strategyScriptWireOf(7, '二十根均線'),
+    },
+    {
+      name: 'switchStrategyScriptUsage',
+      mutate: (proxy: StrategyScriptProxy) => proxy.switchStrategyScriptUsage(7, 'chart'),
+      mutationResponse: strategyScriptWireOf(7, '二十根均線'),
+    },
+    {
+      name: 'publishStrategyScript',
+      mutate: (proxy: StrategyScriptProxy) => proxy.publishStrategyScript(7),
+      mutationResponse: null,
+    },
+    {
+      name: 'withdrawStrategyScript',
+      mutate: (proxy: StrategyScriptProxy) => proxy.withdrawStrategyScript(7),
+      mutationResponse: null,
+    },
+    {
+      name: 'deleteStrategyScript',
+      mutate: (proxy: StrategyScriptProxy) => proxy.deleteStrategyScript(7),
+      mutationResponse: null,
+    },
+  ])('$name 成功後立即失效快取，下一次讀取重新向後端取得最新清單', async ({ mutate, mutationResponse }) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ mine: [strategyScriptWireOf(1, '舊版')], adopted: [] })
+      .mockResolvedValueOnce(mutationResponse)
+      .mockResolvedValueOnce({ mine: [strategyScriptWireOf(1, '新版')], adopted: [] })
+    vi.stubGlobal('$fetch', fetchMock)
+    const proxy = new StrategyScriptProxy(BASE_URL, signedInSessionStorage())
+
+    expect((await proxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('舊版')
+    await mutate(proxy)
+    expect((await proxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('新版')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })

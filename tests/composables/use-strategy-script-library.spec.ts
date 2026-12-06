@@ -290,3 +290,58 @@ describe('useStrategyScriptLibrary 的用途', () => {
     expect(library.noticeMessage.value?.in('en')).toBe('Usage of "MA" set to Chart')
   })
 })
+
+describe('useStrategyScriptLibrary 儲存與刪除就地更新清單', () => {
+  it('新增、改寫與改名成功後就地更新並排序清單，不重打 listAvailableStrategyScripts', async () => {
+    const listAvailableStrategyScripts = vi.fn().mockResolvedValue({
+      mine: [buildStoredStrategyScript(1, 'Beta', { script: 'sum := 1.0', resultType: 'float' })],
+      adopted: [],
+    })
+    const createStrategyScript = vi.fn().mockResolvedValue(
+      buildStoredStrategyScript(2, 'Alpha', { script: 'sum := 2.0', resultType: 'float' }))
+    const updateStrategyScript = vi.fn().mockResolvedValue(
+      buildStoredStrategyScript(2, 'Zeta', { script: 'sum := 3.0', resultType: 'float' }))
+    const library = useStrategyScriptLibrary(
+      buildStrategyScriptApplication({ listAvailableStrategyScripts, createStrategyScript, updateStrategyScript }),
+      () => new StrategyScriptContentDto('sum := 2.0', 'float', []),
+      vi.fn(),
+      BLANK)
+    await library.refreshStrategyScripts()
+    listAvailableStrategyScripts.mockClear()
+
+    await library.createStrategyScript('Alpha', '')
+    expect(library.strategyScripts.value.map(script => script.name)).toEqual(['Alpha', 'Beta'])
+    expect(listAvailableStrategyScripts).not.toHaveBeenCalled()
+
+    await library.renameStrategyScript('Zeta', '')
+    expect(library.strategyScripts.value.map(script => script.name)).toEqual(['Beta', 'Zeta'])
+    expect(listAvailableStrategyScripts).not.toHaveBeenCalled()
+  })
+
+  it('刪除自有腳本與市集副本時就地自清單移除，不重打 listAvailableStrategyScripts', async () => {
+    const listAvailableStrategyScripts = vi.fn().mockResolvedValue({
+      mine: [
+        buildStoredStrategyScript(1, 'Alpha', { script: 'sum := 1.0', resultType: 'float' }),
+        buildStoredStrategyScript(2, 'Beta', { script: 'sum := 2.0', resultType: 'float' }),
+      ],
+      adopted: [buildAdoptedStrategyScript(9, 'Adopted', { resultType: 'float' })],
+    })
+    const deleteStrategyScript = vi.fn().mockResolvedValue(undefined)
+    const library = useStrategyScriptLibrary(
+      buildStrategyScriptApplication({ listAvailableStrategyScripts, deleteStrategyScript }),
+      () => BLANK,
+      vi.fn(),
+      BLANK)
+    await library.refreshStrategyScripts()
+    listAvailableStrategyScripts.mockClear()
+
+    library.askToDelete(1)
+    await library.confirmDelete()
+    expect(library.strategyScripts.value.map(script => script.id)).toEqual([2])
+    expect(listAvailableStrategyScripts).not.toHaveBeenCalled()
+
+    await library.deleteAdoptedStrategyScript(9)
+    expect(library.adoptedStrategyScripts.value).toEqual([])
+    expect(listAvailableStrategyScripts).not.toHaveBeenCalled()
+  })
+})

@@ -336,3 +336,25 @@ describe('StrategyScriptApplication 的用途選項', () => {
     expect(options[1]?.description.in('zh-TW')).toContain('只出現在 K 線圖表的指標選單')
   })
 })
+
+describe('StrategyScriptApplication.listAllSignalSourceChoices', () => {
+  it('只打一次代理層就把現貨與合約訊號來源分好群', async () => {
+    const listAvailableStrategyScripts = vi.fn().mockResolvedValue({
+      mine: [
+        new StrategyScript(1, '現貨訊號', '', WHOLE_SCRIPT, 'signal', [], false, 'kCandle', 'calculation'),
+        new StrategyScript(2, '合約訊號', '', WHOLE_SCRIPT, 'signal', [], false, 'contractKCandle', 'calculation'),
+        new StrategyScript(3, '現貨圖表', '', WHOLE_SCRIPT, 'signal', [], false, 'kCandle', 'chart'),
+      ],
+      adopted: [],
+    })
+    const application = buildApplication({ listAvailableStrategyScripts })
+
+    const choicesByKind = await application.listAllSignalSourceChoices()
+
+    expect(listAvailableStrategyScripts).toHaveBeenCalledTimes(1)
+    expect(choicesByKind.kCandle.options.map(option => option.label)).toEqual(['現貨訊號'])
+    expect(choicesByKind.kCandle.unusable[3]).toBeDefined()
+    expect(choicesByKind.contractKCandle.options.map(option => option.label)).toEqual(['合約訊號'])
+    expect(choicesByKind.contractKCandle.shortage).toBeNull()
+  })
+})

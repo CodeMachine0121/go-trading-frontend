@@ -42,8 +42,8 @@ type AssistantDrawingRemovalWire = { removedCount: number }
 
 /** Proxy：帳號裡的繪圖板。線色在帳號裡記的是調色盤名稱，進來時換成畫面的 token。 */
 export class ChartDrawingBoardProxy extends BackendApiProxy implements IChartDrawingBoardProxy {
-  async fetchBoard(marketSide: MarketSideVo, symbol: string): Promise<ChartDrawingBoard> {
-    const boardWire = await this.requestBackend<ChartDrawingBoardWire>(this.boardPath(marketSide, symbol))
+  async fetchBoard(marketSide: MarketSideVo, symbol: string, signal?: AbortSignal): Promise<ChartDrawingBoard> {
+    const boardWire = await this.requestBackend<ChartDrawingBoardWire>(this.boardPath(marketSide, symbol), { signal })
 
     return this.toBoard(marketSide, symbol, boardWire)
   }

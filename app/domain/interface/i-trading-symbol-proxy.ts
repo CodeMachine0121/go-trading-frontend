@@ -8,5 +8,5 @@ import type { TradingSymbol } from '~/domain/models/entities/trading-symbol'
  */
 export interface ITradingSymbolProxy {
   /** 取回後端目前握有 K 線的每一個交易標的，順序原樣沿用後端給的。 */
-  findTradingSymbols(): Promise<TradingSymbol[]>
+  findTradingSymbols(signal?: AbortSignal): Promise<TradingSymbol[]>
 }

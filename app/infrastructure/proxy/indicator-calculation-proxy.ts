@@ -25,6 +25,9 @@ const INDICATOR_CALCULATIONS_ENDPOINTS: Readonly<Record<MarketDataKind, string>>
 /** 後端用這個狀態碼表示「請求沒問題，是算式跑不起來」。只有這裡需要知道這件事。 */
 const SCRIPT_FAILED_STATUS = 422
 
+/** 對齊後端指標計算上限（含最長 180 秒訂單流歷史壓縮檔下載）。 */
+const INDICATOR_CALCULATION_TIMEOUT_MILLISECONDS = 180_000
+
 /**
  * 後端指名這一格時用的詞彙。它說的是「要看哪一段的起點」——那是它的說法；
  * 這個畫面把同一件事畫成「要看多長」，所以翻譯發生在這裡。
@@ -72,8 +75,9 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
   /** 算一次——使用者按了試跑、或在圖上加了一支，正在等它的結果。 */
   async calculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
-    return this.sendCalculation(indicatorCalculationRequestDomain, false)
+    return this.sendCalculation(indicatorCalculationRequestDomain, false, signal)
   }
 
   /**
@@ -84,13 +88,15 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
    */
   async recalculateIndicator(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
-    return this.sendCalculation(indicatorCalculationRequestDomain, true)
+    return this.sendCalculation(indicatorCalculationRequestDomain, true, signal)
   }
 
   private async sendCalculation(
     indicatorCalculationRequestDomain: IndicatorCalculationRequestDomain,
     background: boolean,
+    signal?: AbortSignal,
   ): Promise<IndicatorCalculation> {
     try {
       const wire = await this.requestBackend<IndicatorCalculationWire>(
@@ -98,6 +104,8 @@ export class IndicatorCalculationProxy extends BackendApiProxy implements IIndic
         {
           method: 'POST',
           background,
+          signal,
+          timeoutMs: INDICATOR_CALCULATION_TIMEOUT_MILLISECONDS,
           body: {
             symbol: indicatorCalculationRequestDomain.symbol,
             aggregationInterval: indicatorCalculationRequestDomain.aggregationInterval.value,

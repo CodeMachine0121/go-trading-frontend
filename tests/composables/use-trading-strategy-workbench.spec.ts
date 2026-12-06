@@ -8,6 +8,8 @@ import { TradingStrategySignalSourceDto } from '~/domain/models/dto/trading-stra
 import { TradingStrategyWriteDto } from '~/domain/models/dto/trading-strategy-write-dto'
 import { StrategyScriptUsageDomain } from '~/domain/models/domains/strategy-script-usage-domain'
 import { SignalSourceChoicesDomain } from '~/domain/models/domains/signal-source-choices-domain'
+import { SignalSourceChoicesByKindDto } from '~/domain/models/dto/signal-source-choices-by-kind-dto'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import type { AvailableStrategyScriptsDto } from '~/domain/models/dto/available-strategy-scripts-dto'
 
 const CALCULATION = new StrategyScriptUsageDomain('calculation').toDto()
@@ -21,7 +23,7 @@ const tradingStrategyApplication = {
 // 清單來自 proxy 那一層；「哪幾支當得了訊號來源」由真的 domain 判斷，與 application 走的是同一條。
 const strategyScriptApplication = {
   listAvailableStrategyScripts: vi.fn(),
-  listSignalSourceChoices: vi.fn(),
+  listAllSignalSourceChoices: vi.fn(),
 }
 
 function tradingStrategyDto(id: number) {
@@ -47,8 +49,14 @@ function aWriteDto(id: number | undefined) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  strategyScriptApplication.listSignalSourceChoices.mockImplementation(async (kind: string) => new SignalSourceChoicesDomain(
-    await strategyScriptApplication.listAvailableStrategyScripts(kind) as AvailableStrategyScriptsDto).toDto())
+  strategyScriptApplication.listAllSignalSourceChoices.mockImplementation(async () => {
+    const kCandle = new SignalSourceChoicesDomain(
+      await strategyScriptApplication.listAvailableStrategyScripts('kCandle') as AvailableStrategyScriptsDto).toDto()
+    const contractKCandle = new SignalSourceChoicesDomain(
+      await strategyScriptApplication.listAvailableStrategyScripts('contractKCandle') as AvailableStrategyScriptsDto).toDto()
+
+    return new SignalSourceChoicesByKindDto(kCandle, contractKCandle)
+  })
   tradingStrategyApplication.getTradingStrategy.mockResolvedValue(tradingStrategyDto(7))
   tradingStrategyApplication.saveTradingStrategy.mockResolvedValue(tradingStrategyDto(7))
   strategyScriptApplication.listAvailableStrategyScripts.mockResolvedValue({
@@ -314,13 +322,13 @@ describe('useTradingStrategyWorkbench 存起來', () => {
   })
 })
 
-describe('useTradingStrategyWorkbench 兩種行情的策略腳本各讀一份', () => {
-  it('K 線與合約行情各問一次——新拼的那一份隨時會換行情種類', async () => {
+describe('useTradingStrategyWorkbench 一次載入兩種行情的策略腳本', () => {
+  it('只呼叫一次 listAllSignalSourceChoices 同時取得 K 線與合約行情選項', async () => {
     const workbench = workbenchUnderTest(null)
     await workbench.load()
 
-    expect(strategyScriptApplication.listAvailableStrategyScripts).toHaveBeenCalledWith('kCandle')
-    expect(strategyScriptApplication.listAvailableStrategyScripts).toHaveBeenCalledWith('contractKCandle')
+    expect(strategyScriptApplication.listAllSignalSourceChoices).toHaveBeenCalledTimes(1)
+    expect(strategyScriptApplication.listAllSignalSourceChoices).toHaveBeenCalledWith(expect.any(AbortSignal))
   })
 
   it('每一種的選項只來自那一種的清單', async () => {
@@ -339,6 +347,30 @@ describe('useTradingStrategyWorkbench 兩種行情的策略腳本各讀一份', 
 
     expect(workbench.strategyScriptOptionsByKind.value.kCandle).toEqual([{ value: 9, label: '均線' }])
     expect(workbench.strategyScriptOptionsByKind.value.contractKCandle).toEqual([{ value: 21, label: '費率反轉' }])
+  })
+
+  it('重複載入時中止前一次請求並靜默忽略 RequestAbortedError', async () => {
+    const signals: AbortSignal[] = []
+    strategyScriptApplication.listAllSignalSourceChoices
+      .mockImplementationOnce((signal?: AbortSignal) => new Promise((_resolve, reject) => {
+        if (signal !== undefined) {
+          signals.push(signal)
+          signal.addEventListener('abort', () => reject(new RequestAbortedError()), { once: true })
+        }
+      }))
+      .mockResolvedValueOnce(new SignalSourceChoicesByKindDto(
+        new SignalSourceChoicesDomain({ mine: [], adopted: [] } as unknown as AvailableStrategyScriptsDto).toDto(),
+        new SignalSourceChoicesDomain({ mine: [], adopted: [] } as unknown as AvailableStrategyScriptsDto).toDto(),
+      ))
+
+    const workbench = workbenchUnderTest(null)
+    const first = workbench.load()
+    const second = workbench.load()
+    await Promise.all([first, second])
+
+    expect(signals[0]?.aborted).toBe(true)
+    expect(workbench.failureMessage.value).toBeNull()
+    expect(workbench.loading.value).toBe(false)
   })
 
   it('交易服務以用途拒絕（指名一支圖表用的腳本）時，照它那一句說', async () => {

@@ -20,7 +20,11 @@ type BacktestRunPageWire = {
 
 /** Proxy：回頭看送出過的回測輪次——列、看一筆、取消。 */
 export class BacktestRunProxy extends BackendApiProxy implements IBacktestRunProxy {
-  async listRuns(queryDomain: BacktestRunListQueryDomain, inBackground: boolean): Promise<BacktestRunPage> {
+  async listRuns(
+    queryDomain: BacktestRunListQueryDomain,
+    inBackground: boolean,
+    signal?: AbortSignal,
+  ): Promise<BacktestRunPage> {
     const wire = await this.requestBackend<BacktestRunPageWire>(BACKTEST_RUNS_ENDPOINT, {
       method: 'GET',
       query: {
@@ -30,6 +34,7 @@ export class BacktestRunProxy extends BackendApiProxy implements IBacktestRunPro
         limit: String(queryDomain.limit),
       },
       background: inBackground,
+      signal,
     })
 
     return new BacktestRunPage((wire.runs ?? []).map(run => toBacktestRun(run)), wire.totalCount)

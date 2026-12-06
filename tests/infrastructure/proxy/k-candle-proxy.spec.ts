@@ -100,14 +100,14 @@ describe('KCandleProxy', () => {
 
     await new KCandleProxy(BASE_URL, signedInSessionStorage()).findKCandlesInRange(QUERY)
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       query: {
         symbol: 'BTCUSDT',
         startTime: '2026-08-30T00:00:00.000Z',
         endTime: '2026-08-30T12:00:00.000Z',
       },
-    })
+    }))
   })
 
   it('把回來的原始資料正規化成 K 線：時間成為時間值、數字成為精確小數', async () => {
@@ -130,7 +130,7 @@ describe('KCandleProxy', () => {
     await new KCandleProxy(BASE_URL, signedInSessionStorage())
       .findKCandleSeries(loadPlanChoosing(aggregationIntervalChoiceOf('5m')))
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles/series', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles/series', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       query: {
         symbol: 'BTCUSDT',
@@ -138,7 +138,7 @@ describe('KCandleProxy', () => {
         endTime: '2026-08-30T12:00:00.000Z',
         interval: '5m',
       },
-    })
+    }))
   })
 
   it('挑了一種粗細時，畫面標的仍然是系統回報的那一個，不是我們要求的那一個', async () => {
@@ -263,7 +263,7 @@ describe('KCandleProxy', () => {
 
       await new KCandleProxy(BASE_URL, signedInSessionStorage()).saveKCandle(buildWriteDomain())
 
-      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', {
+      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', expect.objectContaining({
         headers: SIGNED_IN_HEADERS,
         method: 'POST',
         body: {
@@ -278,7 +278,7 @@ describe('KCandleProxy', () => {
           takerBuyBaseVolume: '5',
           takerBuyQuoteVolume: '600',
         },
-      })
+      }))
     })
 
     it('這個市場不報的那幾項送出去是沒有，不是零', async () => {
@@ -293,7 +293,7 @@ describe('KCandleProxy', () => {
 
       await new KCandleProxy(BASE_URL, signedInSessionStorage()).saveKCandle(kCandleWriteDomain)
 
-      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', {
+      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles', expect.objectContaining({
         headers: SIGNED_IN_HEADERS,
         method: 'POST',
         body: expect.objectContaining({
@@ -302,7 +302,7 @@ describe('KCandleProxy', () => {
           takerBuyBaseVolume: null,
           takerBuyQuoteVolume: null,
         }),
-      })
+      }))
     })
 
     it('要後端補齊一檔，並把這一輪補到的根數算出來', async () => {
@@ -313,11 +313,11 @@ describe('KCandleProxy', () => {
 
       const collected = await new KCandleProxy(BASE_URL, signedInSessionStorage()).catchUpSymbol('2330')
 
-      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles/backfill', {
+      expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/k-candles/backfill', expect.objectContaining({
         headers: SIGNED_IN_HEADERS,
         method: 'POST',
         body: { symbol: '2330' },
-      })
+      }))
       expect(collected).toBe(3)
     })
 
@@ -350,7 +350,7 @@ describe('KCandleProxy', () => {
 
       expect(fetchMock).toHaveBeenCalledWith(
         'http://localhost:8080/k-candles/BTCUSDT/2026-08-30T10%3A00%3A00.000Z',
-        { headers: SIGNED_IN_HEADERS, method: 'DELETE' },
+        expect.objectContaining({ headers: SIGNED_IN_HEADERS, method: 'DELETE' }),
       )
     })
 

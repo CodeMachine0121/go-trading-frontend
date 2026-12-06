@@ -22,7 +22,10 @@ describe('BackendHealthProxy', () => {
 
     const backendHealth = await new BackendHealthProxy(BASE_URL, signedInSessionStorage()).fetchBackendHealth()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/health', { headers: SIGNED_IN_HEADERS })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/health',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
     expect(backendHealth.status).toBe('Healthy')
     expect(backendHealth.checkedAt).toBeInstanceOf(Date)
   })
@@ -77,7 +80,9 @@ describe('BackendApiProxy：身分是每一發的事', () => {
     await new BackendHealthProxy(BASE_URL, signedInSessionStorage()).fetchBackendHealth()
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8080/health', { headers: { Authorization: 'Bearer a-proof' } })
+      'http://localhost:8080/health',
+      expect.objectContaining({ headers: { Authorization: 'Bearer a-proof' } }),
+    )
   })
 
   it('什麼都沒記著時什麼都不帶——那與帶一個空的憑證不是同一件事', async () => {
@@ -87,7 +92,10 @@ describe('BackendApiProxy：身分是每一發的事', () => {
 
     await new BackendHealthProxy(BASE_URL, signedOutSessionStorage()).fetchBackendHealth()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/health', { headers: {} })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/health',
+      expect.objectContaining({ headers: {} }),
+    )
   })
 
   it('被回「沒有帶著有效的身分」時，清掉記著的那一份並說出去', async () => {
@@ -143,8 +151,12 @@ describe('BackendApiProxy：身分是每一發的事', () => {
     await new BackendHealthProxy(
       BASE_URL, sessionStorageProxy, new BackendRequestHooks(vi.fn(), vi.fn().mockResolvedValue(true))).fetchBackendHealth()
 
-    expect(fetchMock.mock.calls[0]?.[1]).toEqual({ headers: { Authorization: 'Bearer an-expired-proof' } })
-    expect(fetchMock.mock.calls[1]?.[1]).toEqual({ headers: SIGNED_IN_HEADERS })
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ headers: { Authorization: 'Bearer an-expired-proof' } }),
+    )
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual(
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('救不回來才把人趕回登入畫面', async () => {

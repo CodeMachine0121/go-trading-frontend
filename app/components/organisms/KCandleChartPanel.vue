@@ -22,8 +22,10 @@ import type { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
 import type { LiveKCandleFollowingDto } from '~/domain/models/dto/live-k-candle-following-dto'
 import type { DrawnKCandleRangeVo } from '~/domain/models/vo/drawn-k-candle-range-vo'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
+import { BackendRequestTimeoutError } from '~/domain/errors/backend-request-timeout-error'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
@@ -121,6 +123,7 @@ const unreachableExplanation = ref<LocalizedTextVo | null>(null)
  * 只採用最後一次的結果，否則畫面會被舊資料蓋回去。
  */
 let latestRequestNumber = 0
+let viewportController: AbortController | null = null
 
 // 圖上的指標。狀態住在 composable，這裡只負責在對的時機告訴它「圖上那批換了」。
 const chartIndicators = useChartIndicators(chartIndicatorApplication, strategyScriptApplication, 'kCandle')
@@ -272,6 +275,8 @@ let followGeneration = 0
 async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, repositions: boolean) {
   latestRequestNumber += 1
   const requestNumber = latestRequestNumber
+  viewportController?.abort()
+  viewportController = null
 
   // 記下他要求的是哪一段。**在成功與失敗之前記**，因為它存在的理由就是這一次
   // 可能不會成功——記在成功那一邊，被拒絕的那一段就永遠留不下來。
@@ -295,8 +300,11 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     return
   }
 
+  const controller = new AbortController()
+  viewportController = controller
+
   try {
-    const chartView = await kCandleChartApplication.loadKCandleChart(kCandleChartViewportDto)
+    const chartView = await kCandleChartApplication.loadKCandleChart(kCandleChartViewportDto, controller.signal)
 
     if (requestNumber === latestRequestNumber) {
       // 整批換了一張圖時序位全都不一樣了，即使是拖過去的那一次也要照領域說的擺。
@@ -334,13 +342,13 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     }
   }
   catch (error: unknown) {
-    if (requestNumber !== latestRequestNumber) {
+    if (requestNumber !== latestRequestNumber || error instanceof RequestAbortedError || controller.signal.aborted) {
       return
     }
 
     // 哨兵錯誤分流。這裡沒有「請使用者自己修正」的那一種：標的只能從選單挑，
     // 而一檔都沒選著在上面就先攔下了——剩下的每一種都是後端那頭的事。
-    if (error instanceof BackendServerError) {
+    if (error instanceof BackendServerError || error instanceof BackendRequestTimeoutError) {
       serverErrorMessage.value = error.localizedMessage
     }
     else if (error instanceof BackendRequestRejectedError) {
@@ -361,6 +369,9 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     }
   }
   finally {
+    if (viewportController === controller) {
+      viewportController = null
+    }
     if (requestNumber === latestRequestNumber) {
       loading.value = false
     }
@@ -423,6 +434,8 @@ function followTheMarket(followedChart: KCandleChartDto) {
 }
 
 onBeforeUnmount(() => {
+  viewportController?.abort()
+  viewportController = null
   following?.stop()
   followGeneration += 1
   chartIndicators.stopSettling()

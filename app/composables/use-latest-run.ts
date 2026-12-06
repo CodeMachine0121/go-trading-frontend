@@ -1,6 +1,8 @@
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
+import { BackendRequestTimeoutError } from '~/domain/errors/backend-request-timeout-error'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { IndicatorScriptFailedError } from '~/domain/errors/indicator-script-failed-error'
 import { StrategyScriptParameterNotDeclaredError } from '~/domain/errors/strategy-script-parameter-not-declared-error'
 import { BacktestTimeAllowanceSpentError } from '~/domain/errors/backtest-time-allowance-spent-error'
@@ -92,6 +94,9 @@ export function useLatestRun<TResult, TField extends string>(
       result.value = await execute()
     }
     catch (error: unknown) {
+      if (error instanceof RequestAbortedError) {
+        return
+      }
       if (error instanceof StrategyScriptParameterNotDeclaredError) {
         parameterNotDeclaredMessage.value = error.localizedMessage
       }
@@ -107,7 +112,7 @@ export function useLatestRun<TResult, TField extends string>(
       else if (error instanceof IndicatorScriptFailedError) {
         scriptFailedMessage.value = error.localizedMessage
       }
-      else if (error instanceof BackendServerError) {
+      else if (error instanceof BackendServerError || error instanceof BackendRequestTimeoutError) {
         serverErrorMessage.value = error.localizedMessage
       }
       else if (error instanceof BackendRequestRejectedError) {

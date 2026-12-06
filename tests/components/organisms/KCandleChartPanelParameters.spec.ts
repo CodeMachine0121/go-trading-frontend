@@ -195,7 +195,7 @@ describe('圖表上的旋鈕：套上去之前就先調', () => {
       parameters: expect.objectContaining({
         all: [expect.objectContaining({ name: '期數', value: 60 })],
       }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('一個旋鈕都沒有的策略腳本挑了就直接上圖，中間不多一步', async () => {
@@ -381,7 +381,7 @@ describe('圖表上的旋鈕：調完之後', () => {
       parameters: expect.objectContaining({
         all: [expect.objectContaining({ value: 60 })],
       }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('改過的值被記下來', async () => {

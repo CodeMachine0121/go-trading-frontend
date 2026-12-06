@@ -297,9 +297,12 @@ export function useStrategyScriptLibrary(
 
       activeStrategyScript.value = saved
       loadedContent.value = saved.content
+      strategyScripts.value = [
+        ...strategyScripts.value.filter(existing => existing.id !== saved.id),
+        saved,
+      ].sort((left, right) => left.name.localeCompare(right.name))
       openDialog.value = 'none'
       noticeMessage.value = translatedText('strategyScript.strategyScriptLibrary.saved', { name: saved.name })
-      await refreshStrategyScripts()
     }
     catch (error: unknown) {
       // 名稱的問題留在取名對話框裡就地說；其餘的整塊告知。
@@ -428,9 +431,9 @@ export function useStrategyScriptLibrary(
         loadedContent.value = null
       }
 
+      adoptedStrategyScripts.value = adoptedStrategyScripts.value.filter(existing => existing.id !== id)
       openDialog.value = 'library'
       noticeMessage.value = translatedText('strategyScript.strategyScriptLibrary.adoptedCopyDeleted')
-      await refreshStrategyScripts()
     }
     catch (error: unknown) {
       errorMessage.value = messageOf(error, translatedText('strategyScript.strategyScriptLibrary.adoptedCopyDeleteFailed'))
@@ -465,7 +468,7 @@ export function useStrategyScriptLibrary(
         loadedContent.value = null
       }
 
-      await refreshStrategyScripts()
+      strategyScripts.value = strategyScripts.value.filter(existing => existing.id !== id)
       openDialog.value = 'library'
     }
     catch (error: unknown) {

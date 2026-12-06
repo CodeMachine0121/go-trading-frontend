@@ -23,8 +23,12 @@ export class ChartDrawingApplication {
     return this.chartDrawingService.openBoard(marketSide, symbol)
   }
 
-  loadSavedBoard(marketSide: MarketSideVo, symbol: string): Promise<ChartDrawingBoardLoadDto> {
-    return this.chartDrawingService.loadSavedBoard(marketSide, symbol)
+  loadSavedBoard(
+    marketSide: MarketSideVo,
+    symbol: string,
+    signal?: AbortSignal,
+  ): Promise<ChartDrawingBoardLoadDto> {
+    return this.chartDrawingService.loadSavedBoard(marketSide, symbol, signal)
   }
 
   saveBoard(board: ChartDrawingBoardDto): Promise<ChartDrawingSaveDto> {

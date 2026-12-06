@@ -22,8 +22,10 @@ import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import type { ChartDrawingApplication } from '~/application/chart-drawing-application'
 import type { KCandleChartDrawing } from '~/domain/models/vo/k-candle-chart-drawing-vo'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
+import { BackendRequestTimeoutError } from '~/domain/errors/backend-request-timeout-error'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 
 /** 進入畫面時預先帶入的合約標的，只是省一次挑選，不在清單上就會被換掉。 */
@@ -91,6 +93,7 @@ const unreachableExplanation = ref<LocalizedTextVo | null>(null)
 
 /** 先送出的那次可能後回來；只採用最後一次的結果。 */
 let latestRequestNumber = 0
+let viewportController: AbortController | null = null
 
 /** 目前選著的那一個合約標的的完整樣子，由挑合約那一格交過來。還不知道時是 null。 */
 const selectedContractTradingSymbol = ref<ContractTradingSymbolDto | null>(null)
@@ -144,6 +147,8 @@ const chartTitle = computed(() => `${chart.value?.symbol ?? symbol.value}.P`)
 async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, repositions: boolean) {
   latestRequestNumber += 1
   const requestNumber = latestRequestNumber
+  viewportController?.abort()
+  viewportController = null
 
   requestedStartTime.value = kCandleChartViewportDto.visibleStartTime
   requestedEndTime.value = kCandleChartViewportDto.visibleEndTime
@@ -163,8 +168,11 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     return
   }
 
+  const controller = new AbortController()
+  viewportController = controller
+
   try {
-    const chartView = await kCandleChartApplication.loadKCandleContractChart(kCandleChartViewportDto)
+    const chartView = await kCandleChartApplication.loadKCandleContractChart(kCandleChartViewportDto, controller.signal)
 
     if (requestNumber === latestRequestNumber) {
       // 整批換了一張圖時序位全都不一樣了，即使是拖過去的那一次也要照領域說的擺。
@@ -200,11 +208,11 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     }
   }
   catch (error: unknown) {
-    if (requestNumber !== latestRequestNumber) {
+    if (requestNumber !== latestRequestNumber || error instanceof RequestAbortedError || controller.signal.aborted) {
       return
     }
 
-    if (error instanceof BackendServerError) {
+    if (error instanceof BackendServerError || error instanceof BackendRequestTimeoutError) {
       serverErrorMessage.value = error.localizedMessage
     }
     else if (error instanceof BackendRequestRejectedError) {
@@ -225,6 +233,9 @@ async function showViewport(kCandleChartViewportDto: KCandleChartViewportDto, re
     }
   }
   finally {
+    if (viewportController === controller) {
+      viewportController = null
+    }
     if (requestNumber === latestRequestNumber) {
       loading.value = false
     }
@@ -294,6 +305,8 @@ function selectContractTradingSymbol(contractTradingSymbol: ContractTradingSymbo
 }
 
 onBeforeUnmount(() => {
+  viewportController?.abort()
+  viewportController = null
   stopTheFollow()
   chartIndicators.stopSettling()
 })

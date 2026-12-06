@@ -21,6 +21,7 @@ function buildFetchError(status?: number) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -31,7 +32,10 @@ describe('TradingSymbolProxy', () => {
 
     await new TradingSymbolProxy(BASE_URL, signedInSessionStorage()).findTradingSymbols()
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/trading-symbols', { headers: SIGNED_IN_HEADERS })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/trading-symbols',
+      expect.objectContaining({ headers: SIGNED_IN_HEADERS }),
+    )
   })
 
   it('把回來的原始資料正規化成交易標的，順序原樣保留', async () => {
@@ -120,5 +124,28 @@ describe('TradingSymbolProxy 讀後端隨標的送來的四件事', () => {
 
     expect(tradingSymbols.map(tradingSymbol => tradingSymbol.symbol)).toEqual(['AAPL'])
     expect(tradingSymbols[0]!.market.value).toBe('crypto')
+  })
+
+  it('60 秒內命中短 TTL 快取，過期或失效後重新向後端讀取', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce([{ symbol: 'BTCUSDT' }])
+      .mockResolvedValueOnce([{ symbol: 'ETHUSDT' }])
+      .mockResolvedValueOnce([{ symbol: 'SOLUSDT' }])
+    vi.stubGlobal('$fetch', fetchMock)
+    const proxy = new TradingSymbolProxy(BASE_URL, signedInSessionStorage())
+
+    expect((await proxy.findTradingSymbols()).map(one => one.symbol)).toEqual(['BTCUSDT'])
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect((await proxy.findTradingSymbols()).map(one => one.symbol)).toEqual(['BTCUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await proxy.findTradingSymbols()).map(one => one.symbol)).toEqual(['ETHUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    proxy.invalidateCache()
+    expect((await proxy.findTradingSymbols()).map(one => one.symbol)).toEqual(['SOLUSDT'])
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })

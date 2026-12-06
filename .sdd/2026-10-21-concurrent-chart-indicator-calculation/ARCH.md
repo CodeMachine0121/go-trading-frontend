@@ -105,3 +105,16 @@ flowchart TD
 
 - **Risks / trade-offs:** 第一次打開畫面時，後面那支若先回來會先用暫時的顏色，前面那支回來後重新配色（最終與依序相同）。可接受：只在線第一次出現時、且只在沒挑過顏色時發生。
 - **Open decisions (for implementation):** 無。
+
+---
+
+## 9. Refinement — 取代、移除與卸載時立即中止在途請求
+
+原設計（§2、§6）因 Proxy 不支援中止，已送出的過時指標計算會持續佔用瀏覽器併發名額與後端 6 槽 Yaegi 沙盒。本輪補齊完整取消鏈路：
+
+- **`ConcurrencyLimiter` 排隊中止**：`run(task, signal?)` 支援傳入 `AbortSignal`；仍在排隊等待名額時若收到中止，立即自佇列移除並拒絕，不佔用後續名額也不讓 `calculatingIds` 卡住。
+- **每筆指標獨立 `AbortController`**：`useChartIndicators` 以 `appliedIndicatorId` 維護在途 `AbortController` 對照表（以及 `loadStrategyScripts` 專屬控制器）：
+  - 同一筆重新計算、移除該筆（`removeAppliedIndicator`）、圖表整批資料被替換（`batchWasReplaced`）、清空線條（`clearLines`）或畫面卸載（`stopSettling`）時，立即中止對應的在途請求。
+  - 請求訊號透傳至 `ChartIndicatorApplication` → `ChartIndicatorService` → `IIndicatorCalculationProxy` → `IndicatorCalculationProxy` → `BackendApiProxy`。
+- **靜默處理主動中止**：`catch` 區分 `RequestAbortedError`（或已中止／非最新序號）並靜默結束，不清空新線、不顯示錯誤紅字；超時則由 `BackendRequestTimeoutError`（屬 `LocalizedError`）正常呈現在該筆指標旁。
+- **超時上限**：`IndicatorCalculationProxy` 針對 `/indicator-calculations` 與 `/contract-indicator-calculations` 覆寫超時上限為 180 秒，與後端最長含訂單流歷史壓縮檔下載的執行時間對齊。

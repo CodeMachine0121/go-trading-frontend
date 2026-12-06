@@ -26,6 +26,9 @@ import type { SpotTradeMarket } from '~/domain/models/vo/spot-trade-market-vo'
 
 const TRADING_STRATEGIES_ENDPOINT = '/trading-strategies'
 
+/** 交易比對端點涉及整段歷史重演，放寬單次請求超時上限為 180 秒。 */
+const TRADE_COMPARISON_TIMEOUT_MILLISECONDS = 180_000
+
 /** 後端用這兩個狀態碼分別表示「看不到那一份」與「有一條規則擋著」。只有這裡需要知道。 */
 const NOT_FOUND_STATUS = 404
 const CONFLICT_STATUS = 409
@@ -161,7 +164,9 @@ export class TradingStrategyProxy extends BackendApiProxy implements ITradingStr
   async findContractTradeComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparison> {
     try {
       const comparisonWire = await this.requestBackend<ContractTradeLiveComparisonWire>(
-        `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/contract-trade-comparison`)
+        `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/contract-trade-comparison`,
+        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS },
+      )
       const toPerformance = (performanceWire: ContractTradePerformanceWire) => new ContractTradePerformance(
         performanceWire.closedTradeCount,
         performanceWire.winRate ?? null,
@@ -192,7 +197,9 @@ export class TradingStrategyProxy extends BackendApiProxy implements ITradingStr
   async findSpotTradeComparison(tradingStrategyId: number): Promise<SpotTradeLiveComparison> {
     try {
       const comparisonWire = await this.requestBackend<SpotTradeLiveComparisonWire>(
-        `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/spot-trade-comparison`)
+        `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/spot-trade-comparison`,
+        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS },
+      )
       const toPerformance = (performanceWire: SpotTradePerformanceWire) => new SpotTradePerformance(
         performanceWire.closedTradeCount,
         performanceWire.winRate ?? null,

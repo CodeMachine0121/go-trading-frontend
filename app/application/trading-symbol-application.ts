@@ -12,8 +12,8 @@ import type { ContractTradingSymbolOptionsDto } from '~/domain/models/dto/contra
 export class TradingSymbolApplication {
   constructor(private readonly tradingSymbolService: TradingSymbolService) {}
 
-  async listTradingSymbols(): Promise<TradingSymbolDto[]> {
-    return this.tradingSymbolService.listTradingSymbols()
+  async listTradingSymbols(signal?: AbortSignal): Promise<TradingSymbolDto[]> {
+    return this.tradingSymbolService.listTradingSymbols(signal)
   }
 
   /** 挑標的那個選單這一次該長什麼樣子。清單只取一次，篩選在這一側完成。 */
@@ -25,8 +25,8 @@ export class TradingSymbolApplication {
     return this.tradingSymbolService.optionsFor(tradingSymbols, market, selectedSymbol)
   }
 
-  async listContractTradingSymbols(): Promise<ContractTradingSymbolDto[]> {
-    return this.tradingSymbolService.listContractTradingSymbols()
+  async listContractTradingSymbols(signal?: AbortSignal): Promise<ContractTradingSymbolDto[]> {
+    return this.tradingSymbolService.listContractTradingSymbols(signal)
   }
 
   /** 挑合約那一格這一次該長什麼樣子。 */

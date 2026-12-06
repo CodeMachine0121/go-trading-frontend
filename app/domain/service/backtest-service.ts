@@ -94,15 +94,21 @@ export class BacktestService {
   }
 
   /** 列自己的輪次，新到舊。 */
-  async listRuns(queryDto: BacktestRunListQueryDto): Promise<BacktestRunPageDto> {
-    const page = await this.backtestRunProxy.listRuns(new BacktestRunListQueryDomain(queryDto), false)
+  async listRuns(queryDto: BacktestRunListQueryDto, signal?: AbortSignal): Promise<BacktestRunPageDto> {
+    const query = new BacktestRunListQueryDomain(queryDto)
+    const page = signal === undefined
+      ? await this.backtestRunProxy.listRuns(query, false)
+      : await this.backtestRunProxy.listRuns(query, false, signal)
 
     return page.toDto()
   }
 
   /** 列表自己定期重讀的那一發：走背景，不算使用者在等。 */
-  async refreshRuns(queryDto: BacktestRunListQueryDto): Promise<BacktestRunPageDto> {
-    const page = await this.backtestRunProxy.listRuns(new BacktestRunListQueryDomain(queryDto), true)
+  async refreshRuns(queryDto: BacktestRunListQueryDto, signal?: AbortSignal): Promise<BacktestRunPageDto> {
+    const query = new BacktestRunListQueryDomain(queryDto)
+    const page = signal === undefined
+      ? await this.backtestRunProxy.listRuns(query, true)
+      : await this.backtestRunProxy.listRuns(query, true, signal)
 
     return page.toDto()
   }

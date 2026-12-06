@@ -154,3 +154,11 @@ flowchart TD
 - **Open decisions (for implementation):**
   - 「把一句比對換成群組」的確切互動（就地換、還是加群組再搬進去）留給實作，
     判準是**不能讓使用者先失去那一句再重打一次**。
+
+---
+
+## 8. Refinement — 立即運算消除冗餘清單重載
+
+- `StrategyBotApplication.runRoundNow(id)` 已直接回傳該機器人更新後的 `StrategyBotDto`。
+- `useStrategyBots.runNow(id)` 改為直接使用回傳的 `StrategyBotDto` 呼叫 `replaceStrategyBot` 就地更新清單列，接著直接展開／重讀該機器人的執行紀錄（`loadRunRecords`），不再插入一次全量 `GET /strategy-bots` 列表重載，將 3-RTT 瀑布縮減為 2-RTT。
+- `StrategyBotProxy.runRoundNow` 覆寫請求超時上限為 130 秒，對齊後端 120 秒 `RoundTimeout`。

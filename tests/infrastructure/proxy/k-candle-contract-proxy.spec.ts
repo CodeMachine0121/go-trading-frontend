@@ -90,14 +90,14 @@ describe('KCandleContractProxy', () => {
     await new KCandleContractProxy(BASE_URL, signedInSessionStorage())
       .findKCandleContractsInRange(QUERY)
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/contract-k-candles', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/contract-k-candles', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       query: {
         symbol: 'BTCUSDT',
         startTime: '2026-09-23T07:00:00.000Z',
         endTime: '2026-09-23T12:00:00.000Z',
       },
-    })
+    }))
   })
 
   it('把一根合約 K 線連同三條線與成交筆數收進來，負的溢價照原樣', async () => {

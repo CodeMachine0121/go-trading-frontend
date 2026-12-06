@@ -1,4 +1,5 @@
 import { SignalSourceChoicesDto } from '~/domain/models/dto/signal-source-choices-dto'
+import { SignalSourceChoicesByKindDto } from '~/domain/models/dto/signal-source-choices-by-kind-dto'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
@@ -31,7 +32,10 @@ mockNuxtImport('useNuxtApp', () => () => ({
   },
   $strategyScriptApplication: {
     listAvailableStrategyScripts: vi.fn().mockResolvedValue(new AvailableStrategyScriptsDto([], [])),
-    listSignalSourceChoices: vi.fn().mockResolvedValue(new SignalSourceChoicesDto([], {}, 'noStrategyScripts')),
+    listAllSignalSourceChoices: vi.fn().mockResolvedValue(new SignalSourceChoicesByKindDto(
+      new SignalSourceChoicesDto([], {}, 'noStrategyScripts'),
+      new SignalSourceChoicesDto([], {}, 'noStrategyScripts'),
+    )),
   },
   $backtestApplication: {},
   $tradingSymbolApplication: {},
@@ -50,8 +54,8 @@ const STUBS = {
     template: '<p data-testid="workbench"><button data-testid="workbench-edit" @click="$emit(\'dirty-change\', true)" /></p>',
   },
   TradingStrategyBacktestPane: {
-    props: ['tradingStrategyId'],
-    template: '<p data-testid="backtest-id">{{ tradingStrategyId === null ? "none" : tradingStrategyId }}</p>',
+    props: ['tradingStrategyId', 'active'],
+    template: '<p data-testid="backtest-id" :data-active="String(active)">{{ tradingStrategyId === null ? "none" : tradingStrategyId }}</p>',
   },
 }
 
@@ -88,17 +92,27 @@ describe('交易策略的兩個畫面', () => {
     expect(meta?.layout).toBe('console')
     expect(translation.t(meta?.consoleTitleKey ?? '', {}, { locale: 'zh-TW' })).toBe('交易策略')
     expect(translation.t(meta?.consoleTitleKey ?? '', {}, { locale: 'en' })).toBe('Trading strategy')
+    expect(wrapper.find('[data-testid="backtest-id"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
     expect(wrapper.get('[data-testid="backtest-id"]').text()).toBe(expectedId)
     expect(pageState.getTradingStrategy).toHaveBeenCalledTimes(reads ? 1 : 0)
   })
 
-  it('打開時停在拼規則，回測那一側掛著但看不見', async () => {
+  it('打開時停在拼規則不掛載回測；首次點開回測才掛載，切回後以隱藏保留狀態', async () => {
     pageState.routeId = 'new'
     const wrapper = mount(TradingStrategyPage, { global: { stubs: STUBS } })
     await flushPromises()
 
     expect(wrapper.get('[data-testid="workbench"]').attributes('style') ?? '').not.toContain('display: none')
+    expect(wrapper.find('[data-testid="backtest-id"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="tab-backtest"]').trigger('click')
+    expect(wrapper.get('[data-testid="backtest-id"]').attributes('style') ?? '').not.toContain('display: none')
+    expect(wrapper.get('[data-testid="backtest-id"]').attributes('data-active')).toBe('true')
+
+    await wrapper.get('[data-testid="tab-workbench"]').trigger('click')
     expect(wrapper.get('[data-testid="backtest-id"]').attributes('style')).toContain('display: none')
+    expect(wrapper.get('[data-testid="backtest-id"]').attributes('data-active')).toBe('false')
   })
 })
 

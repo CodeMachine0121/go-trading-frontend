@@ -62,6 +62,12 @@ const WORKBENCH_DESTINATIONS = computed(() => [
 ])
 
 const destination = ref<string>('workbench')
+const backtestVisited = ref(false)
+watch(destination, (nextDestination) => {
+  if (nextDestination === 'backtest') {
+    backtestVisited.value = true
+  }
+})
 
 const workbench = useTradingStrategyWorkbench(
   $tradingStrategyApplication, $strategyScriptApplication, tradingStrategyId.value)
@@ -195,7 +201,9 @@ const { localize } = useLocalizedText()
       />
 
       <TradingStrategyBacktestPane
+        v-if="backtestVisited"
         v-show="destination === 'backtest'"
+        :active="destination === 'backtest'"
         :backtest-application="$backtestApplication"
         :trading-symbol-application="$tradingSymbolApplication"
         :time-zone="selectedTimeZone"

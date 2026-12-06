@@ -19,15 +19,17 @@ export class KCandleChartApplication {
    */
   async loadKCandleChart(
     kCandleChartViewportDto: KCandleChartViewportDto,
+    signal?: AbortSignal,
   ): Promise<KCandleChartViewDto> {
-    return this.kCandleChartService.loadKCandleChart(kCandleChartViewportDto)
+    return this.kCandleChartService.loadKCandleChart(kCandleChartViewportDto, signal)
   }
 
   /** 合約那一條線的圖；回來的形狀與 `loadKCandleChart` 相同。 */
   async loadKCandleContractChart(
     kCandleChartViewportDto: KCandleChartViewportDto,
+    signal?: AbortSignal,
   ): Promise<KCandleChartViewDto> {
-    return this.kCandleChartService.loadKCandleContractChart(kCandleChartViewportDto)
+    return this.kCandleChartService.loadKCandleContractChart(kCandleChartViewportDto, signal)
   }
 
   /** 要後端立刻去補齊這一檔，回報補到幾根。 */

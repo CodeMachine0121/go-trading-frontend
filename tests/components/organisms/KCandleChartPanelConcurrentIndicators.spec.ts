@@ -18,6 +18,7 @@ import { IndicatorCalculation } from '~/domain/models/entities/indicator-calcula
 import { IndicatorValueVo } from '~/domain/models/vo/indicator-value-vo'
 import { RememberedAppliedIndicatorVo } from '~/domain/models/vo/remembered-applied-indicator-vo'
 import { IndicatorScriptFailedError } from '~/domain/errors/indicator-script-failed-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { buildTradingSymbolApplication } from '../../fixtures/trading-symbol-application'
 import { buildStrategyScriptApplication, buildStoredStrategyScript } from '../../fixtures/strategy-script-application'
 import { buildChartIndicatorApplication } from '../../fixtures/chart-indicator-application'
@@ -58,13 +59,16 @@ function aCalculation(indicatorName: string) {
 function deferredCalculations() {
   const pending: {
     request: IndicatorCalculationRequestDomain
+    signal: AbortSignal | undefined
     succeed: (indicatorName: string) => void
     fail: () => void
   }[] = []
-  const calculate = vi.fn((request: IndicatorCalculationRequestDomain) =>
+  const calculate = vi.fn((request: IndicatorCalculationRequestDomain, signal?: AbortSignal) =>
     new Promise<IndicatorCalculation>((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new RequestAbortedError()), { once: true })
       pending.push({
         request,
+        signal,
         succeed: indicatorName => resolve(aCalculation(indicatorName)),
         fail: () => reject(new IndicatorScriptFailedError('算式執行失敗')),
       })
@@ -402,5 +406,48 @@ describe('跟盤重算照舊不打擾', () => {
     expect(calculations.pending.slice(3).map(one => one.request.symbol))
       .toEqual(['ETHUSDT', 'ETHUSDT', 'ETHUSDT'])
     expect(recalculations.pending).toHaveLength(0)
+  })
+})
+
+describe('中止在途與排隊中的指標計算', () => {
+  it('切換標的時立即中止舊標的在途計算，且不閃出錯誤紅字', async () => {
+    const { wrapper, calculations } = await mountPanel([7, 8])
+
+    await pickSymbolInSearch(wrapper, 'ETHUSDT')
+    await flushPromises()
+
+    expect(calculations.pending[0]?.signal?.aborted).toBe(true)
+    expect(calculations.pending[1]?.signal?.aborted).toBe(true)
+    expect(wrapper.find('[data-testid="indicator-error-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="indicator-error-2"]').exists()).toBe(false)
+
+    await settle()
+    expect(calculations.pending.slice(2).map(one => one.request.symbol)).toEqual(['ETHUSDT', 'ETHUSDT'])
+    expect(calculations.pending[2]?.signal?.aborted).toBe(false)
+  })
+
+  it('移除在途指標時立刻中止該筆請求並釋放名額給排隊中的第四支', async () => {
+    const { wrapper, calculations } = await mountPanel([7, 8, 9, 10])
+    expect(sentStrategyScriptIds(calculations.pending)).toEqual([7, 8, 9])
+
+    await wrapper.get('[data-testid="remove-indicator-1"]').trigger('click')
+    await flushPromises()
+
+    expect(calculations.pending[0]?.signal?.aborted).toBe(true)
+    expect(calculations.pending[1]?.signal?.aborted).toBe(false)
+    expect(sentStrategyScriptIds(calculations.pending)).toEqual([7, 8, 9, 10])
+  })
+
+  it('元件卸載時中止所有在途指標計算且排隊中的第四支不送出', async () => {
+    const { wrapper, calculations } = await mountPanel([7, 8, 9, 10])
+    expect(sentStrategyScriptIds(calculations.pending)).toEqual([7, 8, 9])
+
+    wrapper.unmount()
+    await flushPromises()
+
+    expect(calculations.pending[0]?.signal?.aborted).toBe(true)
+    expect(calculations.pending[1]?.signal?.aborted).toBe(true)
+    expect(calculations.pending[2]?.signal?.aborted).toBe(true)
+    expect(sentStrategyScriptIds(calculations.pending)).toEqual([7, 8, 9])
   })
 })

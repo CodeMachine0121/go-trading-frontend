@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KCandleProxy } from '~/infrastructure/proxy/k-candle-proxy'
 import { KCandleContractProxy } from '~/infrastructure/proxy/k-candle-contract-proxy'
+import { InFlightRequestSharing } from '~/infrastructure/proxy/in-flight-request-sharing'
 import { KCandleChartLoadPlanVo } from '~/domain/models/vo/k-candle-chart-load-plan-vo'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { signedInSessionStorage } from '../../fixtures/session-storage'
 import { aggregationIntervalChoiceOf } from '../../fixtures/aggregation-interval-choice'
 
@@ -131,5 +133,74 @@ describe('同一段還在路上就不再要一次', () => {
     await proxy.findKCandleSeries(earlierStretchOf('1d'))
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('InFlightRequestSharing：多等待者引用計數中止', () => {
+  it('呼叫端一開始就已中止時立刻拒絕，不觸發底層請求', async () => {
+    const sharing = new InFlightRequestSharing<string>()
+    const request = vi.fn(async () => 'ok')
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(sharing.share('key', request, controller.signal))
+      .rejects.toBeInstanceOf(RequestAbortedError)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('兩位等待者中只有一位中止時，只拒絕那一位，底層請求不中止且另一位照常拿到結果', async () => {
+    const sharing = new InFlightRequestSharing<string>()
+    let resolveRequest: (value: string) => void = () => {}
+    const capturedSignals: AbortSignal[] = []
+    const request = vi.fn((signal: AbortSignal) => {
+      capturedSignals.push(signal)
+      return new Promise<string>((resolve) => {
+        resolveRequest = resolve
+      })
+    })
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+
+    const first = sharing.share('same', request, firstController.signal)
+    const second = sharing.share('same', request, secondController.signal)
+
+    firstController.abort()
+
+    await expect(first).rejects.toBeInstanceOf(RequestAbortedError)
+    expect(capturedSignals[0]?.aborted).toBe(false)
+
+    resolveRequest('shared-result')
+    await expect(second).resolves.toBe('shared-result')
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('全部等待者都中止時才中止底層共用訊號並釋放索引，後續請求重新送出', async () => {
+    const sharing = new InFlightRequestSharing<string>()
+    const signals: AbortSignal[] = []
+    const request = vi.fn((signal: AbortSignal) => {
+      signals.push(signal)
+      return new Promise<string>((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new RequestAbortedError()), { once: true })
+        if (signals.length === 2) {
+          resolve('fresh-result')
+        }
+      })
+    })
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+
+    const first = sharing.share('same', request, firstController.signal)
+    const second = sharing.share('same', request, secondController.signal)
+
+    firstController.abort()
+    await expect(first).rejects.toBeInstanceOf(RequestAbortedError)
+    expect(signals[0]?.aborted).toBe(false)
+
+    secondController.abort()
+    await expect(second).rejects.toBeInstanceOf(RequestAbortedError)
+    expect(signals[0]?.aborted).toBe(true)
+
+    await expect(sharing.share('same', request)).resolves.toBe('fresh-result')
+    expect(request).toHaveBeenCalledTimes(2)
   })
 })

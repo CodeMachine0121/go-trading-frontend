@@ -20,8 +20,8 @@ export class TradingSymbolService {
     private readonly contractTradingSymbolProxy: IContractTradingSymbolProxy,
   ) {}
 
-  async listTradingSymbols(): Promise<TradingSymbolDto[]> {
-    const tradingSymbols = await this.tradingSymbolProxy.findTradingSymbols()
+  async listTradingSymbols(signal?: AbortSignal): Promise<TradingSymbolDto[]> {
+    const tradingSymbols = await this.tradingSymbolProxy.findTradingSymbols(signal)
 
     return tradingSymbols.map(tradingSymbol => tradingSymbol.toDto())
   }
@@ -47,9 +47,9 @@ export class TradingSymbolService {
   }
 
   /** 合約那一邊認得的每一個標的，順序原樣沿用後端給的。 */
-  async listContractTradingSymbols(): Promise<ContractTradingSymbolDto[]> {
+  async listContractTradingSymbols(signal?: AbortSignal): Promise<ContractTradingSymbolDto[]> {
     const contractTradingSymbols
-      = await this.contractTradingSymbolProxy.findContractTradingSymbols()
+      = await this.contractTradingSymbolProxy.findContractTradingSymbols(signal)
 
     return contractTradingSymbols.map(contractTradingSymbol => contractTradingSymbol.toDto())
   }

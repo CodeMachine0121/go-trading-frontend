@@ -12,6 +12,7 @@ import { STRATEGY_SCRIPT_USAGES } from '~/domain/models/vo/strategy-script-usage
 import { StrategyScriptUsageDomain } from '~/domain/models/domains/strategy-script-usage-domain'
 import type { StrategyScriptUsageOptionDto } from '~/domain/models/dto/strategy-script-usage-option-dto'
 import { SignalSourceChoicesDomain } from '~/domain/models/domains/signal-source-choices-domain'
+import { SignalSourceChoicesByKindDto } from '~/domain/models/dto/signal-source-choices-by-kind-dto'
 import type { SignalSourceChoicesDto } from '~/domain/models/dto/signal-source-choices-dto'
 /**
  * Domain Service：策略腳本的編排。
@@ -32,10 +33,11 @@ export class StrategyScriptService {
    */
   async listAvailableStrategyScripts(
     marketDataKind: MarketDataKind = 'kCandle',
+    signal?: AbortSignal,
   ): Promise<AvailableStrategyScriptsDto> {
     const wantedKind = new MarketDataKindDomain(marketDataKind)
 
-    return this.readAvailable(kind => wantedKind.isSameAs(kind))
+    return this.readAvailable(kind => wantedKind.isSameAs(kind), signal)
   }
 
   /**
@@ -44,25 +46,47 @@ export class StrategyScriptService {
    * 只有一個地方需要它：市集要說出「這一支是我的」，而那個問題與行情種類無關——
    * 一支自己發佈的合約策略腳本，在市集上就該是「我的」，不該因為清單預設只列 K 線而變回「加入」。
    */
-  async listAllAvailableStrategyScripts(): Promise<AvailableStrategyScriptsDto> {
-    return this.readAvailable(() => true)
+  async listAllAvailableStrategyScripts(signal?: AbortSignal): Promise<AvailableStrategyScriptsDto> {
+    return this.readAvailable(() => true, signal)
   }
 
   /**
    * 一種行情的策略腳本裡，哪幾支當得了交易策略的訊號來源、哪幾支當不了（連同原因），
    * 以及一支都挑不到時是哪一種挑不到。
    */
-  async listSignalSourceChoices(marketDataKind: MarketDataKind): Promise<SignalSourceChoicesDto> {
+  async listSignalSourceChoices(
+    marketDataKind: MarketDataKind,
+    signal?: AbortSignal,
+  ): Promise<SignalSourceChoicesDto> {
     const wantedKind = new MarketDataKindDomain(marketDataKind)
 
-    return new SignalSourceChoicesDomain(await this.readAvailable(kind => wantedKind.isSameAs(kind))).toDto()
+    return new SignalSourceChoicesDomain(await this.readAvailable(kind => wantedKind.isSameAs(kind), signal)).toDto()
+  }
+
+  /**
+   * 一次取回全部策略腳本並在記憶體中分成現貨與合約兩份訊號來源選項，
+   * 避免工作台平行發出兩次相同的 `GET /strategy-scripts`。
+   */
+  async listAllSignalSourceChoices(signal?: AbortSignal): Promise<SignalSourceChoicesByKindDto> {
+    const all = await this.readAvailable(() => true, signal)
+    const choicesFor = (marketDataKind: MarketDataKind) => {
+      const wantedKind = new MarketDataKindDomain(marketDataKind)
+
+      return new SignalSourceChoicesDomain(new AvailableStrategyScriptsDto(
+        all.mine.filter(script => wantedKind.isSameAs(new MarketDataKindDomain(script.content.marketDataKind))),
+        all.adopted.filter(published => wantedKind.isSameAs(new MarketDataKindDomain(published.marketDataKind))),
+      )).toDto()
+    }
+
+    return new SignalSourceChoicesByKindDto(choicesFor('kCandle'), choicesFor('contractKCandle'))
   }
 
   /** 兩種清單只差在留下哪幾種行情；讀法與轉成 DTO 的方式完全相同。 */
   private async readAvailable(
     keeps: (marketDataKind: MarketDataKindDomain) => boolean,
+    signal?: AbortSignal,
   ): Promise<AvailableStrategyScriptsDto> {
-    const available = await this.strategyScriptProxy.listAvailableStrategyScripts()
+    const available = await this.strategyScriptProxy.listAvailableStrategyScripts(signal)
 
     return new AvailableStrategyScriptsDto(
       available.mine

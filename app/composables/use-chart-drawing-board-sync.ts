@@ -4,6 +4,7 @@ import type { ChartDrawingBoardDto } from '~/domain/models/dto/chart-drawing-boa
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import type { MarketSideVo } from '~/domain/models/vo/market-side-vo'
 import { LocalizedError } from '~/domain/errors/localized-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
 
 /** 做完一步之後等這麼久才存回；這段時間裡又做的步合併成一次。 */
@@ -11,6 +12,9 @@ export const CHART_DRAWING_SAVE_DELAY_MILLISECONDS = 800
 
 /** 存回時連續這麼多次碰到帳號那一份又在別處改過，就停下來說明。 */
 export const CHART_DRAWING_CONFLICT_RETRY_LIMIT = 3
+
+/** 切回視窗時 `visibilitychange` 與 `focus` 常連續觸發；這段冷卻時間內只重讀一次。 */
+export const CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS = 500
 
 /**
  * 繪圖板與帳號那一份之間的同步：什麼時候讀、什麼時候存、別處改過時接上、要對使用者說什麼。
@@ -36,6 +40,9 @@ export function useChartDrawingBoardSync(
   let queue: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadWaiting = false
+  let loadInFlight = false
+  let lastWindowReturnAt: number | null = null
+  let loadController: AbortController | null = null
 
   function enqueue(task: () => Promise<void>): Promise<void> {
     queue = queue.then(task)
@@ -114,9 +121,14 @@ export function useChartDrawingBoardSync(
   async function load(): Promise<void> {
     loadWaiting = false
     const requestedBoard = board.value
+    loadController?.abort()
+    const controller = new AbortController()
+    loadController = controller
+    loadInFlight = true
 
     try {
-      const loaded = await chartDrawingApplication.loadSavedBoard(requestedBoard.marketSide, requestedBoard.symbol)
+      const loaded = await chartDrawingApplication.loadSavedBoard(
+        requestedBoard.marketSide, requestedBoard.symbol, controller.signal)
       if (!isShowing(requestedBoard)) {
         return
       }
@@ -133,8 +145,17 @@ export function useChartDrawingBoardSync(
       scheduleSaveIfStillUnsaved()
     }
     catch (error: unknown) {
+      if (error instanceof RequestAbortedError || controller.signal.aborted) {
+        return
+      }
       if (isShowing(requestedBoard)) {
         loadFailure.value = withReason('marketData.chartDrawing.boardLoadFailed', reasonOf(error))
+      }
+    }
+    finally {
+      if (loadController === controller) {
+        loadController = null
+        loadInFlight = false
       }
     }
   }
@@ -188,8 +209,11 @@ export function useChartDrawingBoardSync(
     })
   }
 
-  /** 換檔：還沒存的那幾步照樣送出，結果不再套到新的那一檔上。 */
+  /** 換檔：還沒存的那幾步照樣送出，結果不再套到新的那一檔上；在途的讀盤立刻中止。 */
   watch(symbol, (nextSymbol) => {
+    loadController?.abort()
+    loadController = null
+    loadInFlight = false
     const previousBoard = board.value
     if (saveTimer !== null) {
       clearTimeout(saveTimer)
@@ -208,20 +232,35 @@ export function useChartDrawingBoardSync(
     void refresh()
   })
 
+  function refreshOnWindowReturn(): void {
+    const now = Date.now()
+    if (
+      loadWaiting
+      || loadInFlight
+      || (lastWindowReturnAt !== null && now - lastWindowReturnAt < CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS)
+    ) {
+      return
+    }
+    lastWindowReturnAt = now
+    void refresh()
+  }
+
   function onVisibilityChange(): void {
     if (document.visibilityState === 'visible') {
-      void refresh()
+      refreshOnWindowReturn()
     }
   }
 
   function onWindowFocus(): void {
-    void refresh()
+    refreshOnWindowReturn()
   }
 
   window.addEventListener('focus', onWindowFocus)
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   onScopeDispose(() => {
+    loadController?.abort()
+    loadController = null
     window.removeEventListener('focus', onWindowFocus)
     document.removeEventListener('visibilitychange', onVisibilityChange)
     if (saveTimer !== null) {

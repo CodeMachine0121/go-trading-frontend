@@ -56,7 +56,7 @@ describe('IndicatorCalculationProxy', () => {
 
     await new IndicatorCalculationProxy(BASE_URL, signedInSessionStorage()).calculateIndicator(REQUEST)
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/indicator-calculations', {
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/indicator-calculations', expect.objectContaining({
       headers: SIGNED_IN_HEADERS,
       method: 'POST',
       body: {
@@ -68,7 +68,7 @@ describe('IndicatorCalculationProxy', () => {
         parameters: [],
         parameterValues: [],
       },
-    })
+    }))
   })
 
   it('宣告的旋鈕與這一次的值都送出去——少了它們，算式取用時會說名字沒有宣告', async () => {
@@ -530,7 +530,10 @@ describe('IndicatorCalculationProxy.recalculateIndicator', () => {
     const calculated = await proxy.calculateIndicator(REQUEST)
 
     expect(beginWaiting).toHaveBeenCalledTimes(1)
-    expect(fetchMock.mock.calls[0]).toEqual(fetchMock.mock.calls[1])
+    const { signal: _firstSignal, ...firstOptions } = fetchMock.mock.calls[0]?.[1] ?? {}
+    const { signal: _secondSignal, ...secondOptions } = fetchMock.mock.calls[1]?.[1] ?? {}
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(fetchMock.mock.calls[1]?.[0])
+    expect(firstOptions).toEqual(secondOptions)
     expect(recalculated).toEqual(calculated)
   })
 })

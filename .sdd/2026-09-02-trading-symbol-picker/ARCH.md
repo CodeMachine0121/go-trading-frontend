@@ -143,3 +143,15 @@ flowchart TD
   - 落單修正會透過 v-model 改變使用端的值，使用端既有的 `watch(symbol)` 會因此再取一次行情。
     這是正確的行為（現在看的是另一檔了），但要留意它是一次額外的請求。
 - **Open decisions:** 無。
+
+---
+
+## 9. Refinement — 單例短 TTL 快取、失效規則與卸載中止
+
+- **單例與短 TTL 快取**：`TradingSymbolProxy`（`/trading-symbols`）與 `ContractTradingSymbolProxy`（`/contract-trading-symbols`）於 `app/plugins/dependencies.ts` 維持單例，並在 Proxy 層透過共用短 TTL 快取組件（`ShortTtlCache`）與 `InFlightRequestSharing` 共享在途請求並快取成功結果 **60 秒**（失敗不快取）。
+- **防止在途競態汙染**：快取維護單調遞增 `generation`；若在途請求期間發生失效，該過期回應完成後不會寫回快取。
+- **失效規則**：
+  - `KCandleProxy` 的 `saveKCandle`、`deleteKCandle`、`catchUpSymbol` 成功後立即失效 `TradingSymbolProxy` 快取。
+  - 助手確認 pending revision（`AssistantConversationProxy.confirmPendingRevision`）成功後失效現貨與合約標的快取。
+  - 使用者登出（`onSignedOut`、`UserProxy.signOut`）或登入／註冊切換帳號時立即失效。
+- **卸載中止**：`SymbolField.vue` 與 `ContractSymbolField.vue` 透傳 `AbortSignal`，於元件卸載時中止未完成的清單讀取，並靜默忽略 `RequestAbortedError`（不標記為 `unavailable`）。

@@ -10,6 +10,7 @@ import type { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
 import type { ChartVisibleRangeVo } from '~/domain/models/vo/chart-visible-range-vo'
 import type { ChartApplicableStrategyScriptDto } from '~/domain/models/dto/chart-applicable-strategy-script-dto'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import type { MarketDataKind } from '~/domain/models/vo/market-data-kind-vo'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
@@ -121,6 +122,23 @@ export function useChartIndicators(
    * 而清單上已經沒有那一列可以再移除它。
    */
   const requestNumbers = new Map<number, number>()
+  const calculationControllers = new Map<number, AbortController>()
+  let scriptsLoadController: AbortController | null = null
+
+  function abortCalculation(appliedIndicatorId: number) {
+    const controller = calculationControllers.get(appliedIndicatorId)
+    if (controller !== undefined) {
+      calculationControllers.delete(appliedIndicatorId)
+      controller.abort()
+    }
+  }
+
+  function abortAllCalculations() {
+    for (const controller of calculationControllers.values()) {
+      controller.abort()
+    }
+    calculationControllers.clear()
+  }
 
   function nextRequestNumber(appliedIndicatorId: number): number {
     const requestNumber = (requestNumbers.get(appliedIndicatorId) ?? 0) + 1
@@ -205,11 +223,18 @@ export function useChartIndicators(
    * 行情還沒回來時不算：第一次擺好位置時 `recalculateForRange` 會補算，這裡再算會讓同一批被算兩遍。
    */
   async function loadStrategyScripts() {
+    scriptsLoadController?.abort()
+    const controller = new AbortController()
+    scriptsLoadController = controller
+
     try {
-      const available = await strategyScriptApplication.listAvailableStrategyScripts(marketDataKind)
+      const available = await strategyScriptApplication.listAvailableStrategyScripts(marketDataKind, controller.signal)
       selectableStrategyScripts.value = available.toChartApplicable()
     }
     catch (error: unknown) {
+      if (error instanceof RequestAbortedError || controller.signal.aborted) {
+        return
+      }
       if (!(error instanceof LocalizedError)) {
         throw error
       }
@@ -217,6 +242,11 @@ export function useChartIndicators(
       strategyScriptsUnavailable.value = true
 
       return
+    }
+    finally {
+      if (scriptsLoadController === controller) {
+        scriptsLoadController = null
+      }
     }
 
     if (unmounted) {
@@ -365,7 +395,8 @@ export function useChartIndicators(
 
   /** 移除一筆：它的線、它的失敗說明、它在清單上的位置一起消失。 */
   function removeAppliedIndicator(appliedIndicatorId: number) {
-    // 往前推一號：正在飛的那一次回來時已經不是最新的，於是它算出來的線不會被加回去。
+    // 往前推一號並立即中止在途請求：釋放併發與後端名額，結果也不會加回圖上。
+    abortCalculation(appliedIndicatorId)
     nextRequestNumber(appliedIndicatorId)
     appliedIndicators.value = appliedIndicators.value.filter(
       applied => applied.id !== appliedIndicatorId)
@@ -419,6 +450,10 @@ export function useChartIndicators(
 
     if (isUnchanged) {
       return
+    }
+
+    if (batchWasReplaced) {
+      abortAllCalculations()
     }
 
     // 第一次擺好位置：還沒有任何一支在別的區間下算過，所以沒有東西需要「跟上」——
@@ -483,12 +518,16 @@ export function useChartIndicators(
    * 還會繼續撐著價格軸。
    */
   function clearLines() {
+    abortAllCalculations()
     chartIndicators.value = []
   }
 
   /** 元件收掉時把還在等的那次也收掉，免得對一個已經不存在的畫面重算。 */
   function stopSettling() {
     unmounted = true
+    scriptsLoadController?.abort()
+    scriptsLoadController = null
+    abortAllCalculations()
     if (settleTimer !== null) {
       clearTimeout(settleTimer)
       settleTimer = null
@@ -509,6 +548,9 @@ export function useChartIndicators(
     }
     const { chart, range } = inView
 
+    abortCalculation(appliedIndicator.id)
+    const controller = new AbortController()
+    calculationControllers.set(appliedIndicator.id, controller)
     const requestNumber = nextRequestNumber(appliedIndicator.id)
     calculatingIds.value = [...calculatingIds.value, appliedIndicator.id]
     forgetFailure(appliedIndicator.id)
@@ -516,7 +558,7 @@ export function useChartIndicators(
     try {
       const calculated = await calculationLimiter.run(async () => {
         // 排隊期間已被更新的要求取代、或畫面已收掉：不送，名額讓給下一個。
-        if (unmounted || !isLatestRequest(appliedIndicator.id, requestNumber)) {
+        if (unmounted || controller.signal.aborted || !isLatestRequest(appliedIndicator.id, requestNumber)) {
           return null
         }
 
@@ -537,12 +579,14 @@ export function useChartIndicators(
             // 裡實際開了多久，會收盤的市場照時間除下去會多出好幾倍。
             range.toObservationWindow(chart.latestKCandleOpenTime),
             drawnLinesExcept(appliedIndicator.id),
-          ))
-      })
+          ),
+          controller.signal,
+        )
+      }, controller.signal)
 
       // 這一次已經不是那一支最新的要求了（使用者又換了一次標的，或已經把它移除）：
       // 這份結果講的是另一段行情，採用它就是在圖上畫一條沒有人要求過的線。
-      if (calculated === null || !isLatestRequest(appliedIndicator.id, requestNumber)) {
+      if (calculated === null || controller.signal.aborted || !isLatestRequest(appliedIndicator.id, requestNumber)) {
         return
       }
 
@@ -557,7 +601,11 @@ export function useChartIndicators(
           indicator => indicator.appliedIndicatorId === applied.id)))
     }
     catch (error: unknown) {
-      if (!isLatestRequest(appliedIndicator.id, requestNumber)) {
+      if (
+        !isLatestRequest(appliedIndicator.id, requestNumber)
+        || error instanceof RequestAbortedError
+        || controller.signal.aborted
+      ) {
         return
       }
 
@@ -569,6 +617,9 @@ export function useChartIndicators(
         .set(appliedIndicator.id, messageOf(error))
     }
     finally {
+      if (calculationControllers.get(appliedIndicator.id) === controller) {
+        calculationControllers.delete(appliedIndicator.id)
+      }
       // 只拿掉這一次自己那一份：同一支較新的那一次可能還在排隊或在算。
       const ownPosition = calculatingIds.value.indexOf(appliedIndicator.id)
       calculatingIds.value = calculatingIds.value.filter((_, position) => position !== ownPosition)

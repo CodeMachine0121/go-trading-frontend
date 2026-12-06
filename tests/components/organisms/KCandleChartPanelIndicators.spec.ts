@@ -170,7 +170,7 @@ describe('圖表上的指標：挑一支套上去', () => {
     expect(calculateIndicator).toHaveBeenCalledWith(expect.objectContaining({
       symbol: 'BTCUSDT',
       aggregationInterval: expect.objectContaining({ value: '1m' }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('畫出來的線交給圖表', async () => {
@@ -385,7 +385,7 @@ describe('圖表上的指標：把一支先收起來', () => {
 
     expect(calculateIndicator).toHaveBeenCalledTimes(2)
     expect(calculateIndicator).toHaveBeenLastCalledWith(
-      expect.objectContaining({ symbol: 'ETHUSDT' }))
+      expect.objectContaining({ symbol: 'ETHUSDT' }), expect.any(AbortSignal))
   })
 })
 
@@ -400,7 +400,7 @@ describe('圖表上的指標：什麼時候重算', () => {
 
     expect(calculateIndicator).toHaveBeenCalledTimes(2)
     expect(calculateIndicator).toHaveBeenLastCalledWith(
-      expect.objectContaining({ symbol: 'ETHUSDT' }))
+      expect.objectContaining({ symbol: 'ETHUSDT' }), expect.any(AbortSignal))
   })
 
   it('拖到另一段就重算，即使手上那批 K 線一根都沒換', async () => {
@@ -436,7 +436,7 @@ describe('圖表上的指標：什麼時候重算', () => {
       observationWindow: expect.objectContaining({
         startTime: new Date('2026-09-02T09:00:00.000Z'),
       }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('拉遠時以新的那一段重算', async () => {
@@ -455,7 +455,7 @@ describe('圖表上的指標：什麼時候重算', () => {
       observationWindow: expect.objectContaining({
         startTime: new Date('2026-09-02T10:00:00.000Z'),
       }),
-    }))
+    }), expect.any(AbortSignal))
 
     wrapper.findComponent(KCandleChart).vm.$emit('rangeChange', {
       startTime: new Date('2026-09-02T08:00:00.000Z'),
@@ -468,7 +468,7 @@ describe('圖表上的指標：什麼時候重算', () => {
       observationWindow: expect.objectContaining({
         startTime: new Date('2026-09-02T08:00:00.000Z'),
       }),
-    }))
+    }), expect.any(AbortSignal))
   })
 
   it('一支都沒套用時，拖動畫面不發生任何計算', async () => {
@@ -1138,7 +1138,7 @@ describe('K 線圖表：加入來的策略腳本', () => {
     await applyStrategyScript(wrapper, 9)
 
     expect(calculateIndicator).toHaveBeenCalledWith(
-      expect.objectContaining({ strategyScriptId: 9, script: '' }))
+      expect.objectContaining({ strategyScriptId: 9, script: '' }), expect.any(AbortSignal))
     expect(wrapper.text()).toContain('別人的')
   })
 })

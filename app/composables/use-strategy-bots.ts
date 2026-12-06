@@ -141,18 +141,33 @@ export function useStrategyBots(
    */
   async function runNow(id: number) {
     deliveryNotConfigured.value = false
-    await runOnBot(id, () => strategyBotApplication.runRoundNow(id))
+    busyId.value = id
+    failureMessage.value = null
 
-    if (failureMessage.value !== null) {
+    let updatedBot: StrategyBotDto | null = null
+    try {
+      updatedBot = await strategyBotApplication.runRoundNow(id)
+      replaceStrategyBot(updatedBot)
+    }
+    catch (error: unknown) {
+      if (error instanceof TelegramNotConfiguredError) {
+        deliveryNotConfigured.value = true
+      }
+      else {
+        failureMessage.value = messageOf(error)
+      }
+    }
+    finally {
+      busyId.value = null
+    }
+
+    if (updatedBot === null) {
       return
     }
 
-    // 已經展開的就重讀，沒展開的就展開——兩種情況下他看到的都是剛剛那一輪。
-    if (expandedBotId.value === id) {
-      expandedBotId.value = null
-    }
-
-    await toggleRunHistory(id)
+    expandedBotId.value = id
+    runRecordsSymbol.value = null
+    await loadRunRecords(id)
   }
 
   function replaceStrategyBot(strategyBot: StrategyBotDto) {
