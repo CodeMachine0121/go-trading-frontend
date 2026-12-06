@@ -1,8 +1,11 @@
+import { createFetchError, type FetchContext } from 'ofetch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShortTtlCache } from '~/infrastructure/proxy/short-ttl-cache'
 import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { KCandleProxy } from '~/infrastructure/proxy/k-candle-proxy'
 import { AssistantConversationProxy } from '~/infrastructure/proxy/assistant-conversation-proxy'
+import { SessionStorageProxy } from '~/infrastructure/proxy/session-storage-proxy'
+import { StrategyScriptProxy } from '~/infrastructure/proxy/strategy-script-proxy'
 import { UserProxy } from '~/infrastructure/proxy/user-proxy'
 import { BackendRequestHooks } from '~/infrastructure/proxy/backend-request-hooks'
 import { KCandleIdentityVo } from '~/domain/models/vo/k-candle-identity-vo'
@@ -136,7 +139,7 @@ describe('跨 Proxy 與身分變更快取失效回呼', () => {
     expect(invalidate).toHaveBeenCalledTimes(1)
   })
 
-  it('UserProxy.signIn、registerUser 與 revokeSession 會觸發快取失效', async () => {
+  it('UserProxy.signIn、registerUser、changePassword 與 revokeSession 會觸發快取失效', async () => {
     vi.stubGlobal('$fetch', vi.fn()
       .mockResolvedValueOnce({
         accessToken: 'a',
@@ -145,14 +148,61 @@ describe('跨 Proxy 與身分變更快取失效回呼', () => {
         refreshTokenExpiresAt: '2026-11-10T00:00:00.000Z',
       })
       .mockResolvedValueOnce({ id: 1, email: 'a@example.com', isEnabled: true })
+      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error('network error')))
     const invalidate = vi.fn()
     const proxy = new UserProxy('http://localhost:8080', signedInSessionStorage(), new BackendRequestHooks(), invalidate)
 
     await proxy.signIn('a@example.com', 'password123')
     await proxy.registerUser('a@example.com', 'password123')
+    await proxy.changePassword('old-password', 'new-password')
     await expect(proxy.revokeSession('r')).rejects.toThrow()
 
-    expect(invalidate).toHaveBeenCalledTimes(3)
+    expect(invalidate).toHaveBeenCalledTimes(4)
+  })
+
+  it('401 recoverSession 與 SessionStorageProxy.clearSession 皆會清除快取，避免跨帳號殘留', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        mine: [{ id: 1, name: 'User A Private', script: 'x', resultType: 'float' }],
+        adopted: [],
+      })
+      .mockRejectedValueOnce(createFetchError({
+        request: 'http://localhost:8080/k-candles/backfill',
+        options: {},
+        response: { status: 401, statusText: 'Unauthorized', _data: { message: 'expired' } },
+      } as unknown as FetchContext))
+      .mockResolvedValueOnce({ symbolReports: [{ storedCount: 0 }] })
+      .mockResolvedValueOnce({
+        mine: [{ id: 2, name: 'User B Private', script: 'y', resultType: 'float' }],
+        adopted: [],
+      })
+      .mockResolvedValueOnce({
+        mine: [{ id: 3, name: 'After Clear', script: 'z', resultType: 'float' }],
+        adopted: [],
+      })
+    vi.stubGlobal('$fetch', fetchMock)
+
+    const sessionStorageProxy = new SessionStorageProxy(() => strategyScriptProxy.invalidateCache())
+    const hooks = new BackendRequestHooks(
+      () => strategyScriptProxy.invalidateCache(),
+      async () => {
+        strategyScriptProxy.invalidateCache()
+        return true
+      },
+    )
+    const strategyScriptProxy = new StrategyScriptProxy('http://localhost:8080', sessionStorageProxy, hooks)
+    const kCandleProxy = new KCandleProxy('http://localhost:8080', sessionStorageProxy, hooks)
+
+    // User A 載入並寫入短 TTL 快取。
+    expect((await strategyScriptProxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('User A Private')
+
+    // 另一分頁切換帳號後，本分頁遇到 401 觸發 recoverSession -> 快取立刻失效。
+    await kCandleProxy.catchUpSymbol('BTCUSDT')
+    expect((await strategyScriptProxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('User B Private')
+
+    // forgetSession / 空儲存登出走 clearSession -> 快取立刻失效。
+    sessionStorageProxy.clearSession()
+    expect((await strategyScriptProxy.listAvailableStrategyScripts()).mine[0]?.name).toBe('After Clear')
   })
 })

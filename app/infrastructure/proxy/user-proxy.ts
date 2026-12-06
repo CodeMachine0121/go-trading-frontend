@@ -184,6 +184,7 @@ export class UserProxy extends BackendApiProxy implements IUserProxy {
         method: 'POST',
         body: { currentPassword, newPassword },
       })
+      this.onSessionChanged()
     }
     catch (error: unknown) {
       if (error instanceof BackendRequestRejectedError

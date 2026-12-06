@@ -24,6 +24,8 @@ type StoredSession = {
  * 畫面已經是登入狀態了，只是下次打開要重登。
  */
 export class SessionStorageProxy implements ISessionStorageProxy {
+  constructor(private readonly onSessionChanged: () => void = () => {}) {}
+
   readSession(): Session | null {
     try {
       const storedValue = localStorage.getItem(SESSION_STORAGE_KEY)
@@ -50,6 +52,7 @@ export class SessionStorageProxy implements ISessionStorageProxy {
     catch {
       // 記不住不影響這一次：畫面已經是登入狀態，只是下次打開要重登。
     }
+    this.onSessionChanged()
   }
 
   clearSession(): void {
@@ -59,6 +62,7 @@ export class SessionStorageProxy implements ISessionStorageProxy {
     catch {
       // 清不掉也不能讓登出這個動作失敗——它在畫面上一定要成功。
     }
+    this.onSessionChanged()
   }
 
   /**

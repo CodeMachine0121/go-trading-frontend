@@ -98,4 +98,29 @@ describe('SessionStorageProxy：這台瀏覽器記著的那一段', () => {
     expect(() => proxy.writeSession(aSession())).not.toThrow()
     expect(() => proxy.clearSession()).not.toThrow()
   })
+
+  it('writeSession 與 clearSession 都會觸發身分變更通知（即使儲存被停用）', () => {
+    const onSessionChanged = vi.fn()
+    const proxy = new SessionStorageProxy(onSessionChanged)
+
+    proxy.writeSession(aSession())
+    proxy.clearSession()
+
+    expect(onSessionChanged).toHaveBeenCalledTimes(2)
+
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('storage is disabled')
+      },
+      removeItem: () => {
+        throw new Error('storage is disabled')
+      },
+    })
+
+    proxy.writeSession(aSession())
+    proxy.clearSession()
+
+    expect(onSessionChanged).toHaveBeenCalledTimes(4)
+  })
 })

@@ -108,7 +108,7 @@ export default defineNuxtPlugin(() => {
 
   // 記著這台瀏覽器手上那一段登入的，只此一份：每一發請求都從它取得身分，
   // 而被登出時也是它先被清掉。兩份的話，其中一份會在某個時刻是舊的答案。
-  const sessionStorageProxy = new SessionStorageProxy()
+  const sessionStorageProxy = new SessionStorageProxy(() => invalidateReferenceCaches())
 
   /**
    * 被登出時要做的事。
@@ -134,7 +134,12 @@ export default defineNuxtPlugin(() => {
    * 而「同時只換一次」也只有在那裡才守得住——每個 proxy 各記一次，九個 proxy 就會
    * 同時換九次，而續用憑證用過就失效。
    */
-  const recoverSession = () => useUserSession().recoverExpiredSession()
+  const recoverSession = async () => {
+    const recovered = await useUserSession().recoverExpiredSession()
+    invalidateReferenceCaches()
+
+    return recovered
+  }
 
   /**
    * 開始等一件事——頂端那條進度條就是從這裡知道畫面在等的。
