@@ -13,6 +13,9 @@ export const CHART_DRAWING_SAVE_DELAY_MILLISECONDS = 800
 /** 存回時連續這麼多次碰到帳號那一份又在別處改過，就停下來說明。 */
 export const CHART_DRAWING_CONFLICT_RETRY_LIMIT = 3
 
+/** 切回視窗時 `visibilitychange` 與 `focus` 常連續觸發；這段冷卻時間內只重讀一次。 */
+export const CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS = 500
+
 /**
  * 繪圖板與帳號那一份之間的同步：什麼時候讀、什麼時候存、別處改過時接上、要對使用者說什麼。
  *
@@ -37,6 +40,8 @@ export function useChartDrawingBoardSync(
   let queue: Promise<void> = Promise.resolve()
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadWaiting = false
+  let loadInFlight = false
+  let lastWindowReturnAt: number | null = null
   let loadController: AbortController | null = null
 
   function enqueue(task: () => Promise<void>): Promise<void> {
@@ -119,6 +124,7 @@ export function useChartDrawingBoardSync(
     loadController?.abort()
     const controller = new AbortController()
     loadController = controller
+    loadInFlight = true
 
     try {
       const loaded = await chartDrawingApplication.loadSavedBoard(
@@ -149,6 +155,7 @@ export function useChartDrawingBoardSync(
     finally {
       if (loadController === controller) {
         loadController = null
+        loadInFlight = false
       }
     }
   }
@@ -224,14 +231,27 @@ export function useChartDrawingBoardSync(
     void refresh()
   })
 
+  function refreshOnWindowReturn(): void {
+    const now = Date.now()
+    if (
+      loadWaiting
+      || loadInFlight
+      || (lastWindowReturnAt !== null && now - lastWindowReturnAt < CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS)
+    ) {
+      return
+    }
+    lastWindowReturnAt = now
+    void refresh()
+  }
+
   function onVisibilityChange(): void {
     if (document.visibilityState === 'visible') {
-      void refresh()
+      refreshOnWindowReturn()
     }
   }
 
   function onWindowFocus(): void {
-    void refresh()
+    refreshOnWindowReturn()
   }
 
   window.addEventListener('focus', onWindowFocus)

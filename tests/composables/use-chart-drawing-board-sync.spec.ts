@@ -11,6 +11,7 @@ import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-err
 import { ChartDrawingBoardChangedError } from '~/domain/errors/chart-drawing-board-changed-error'
 import {
   CHART_DRAWING_CONFLICT_RETRY_LIMIT,
+  CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS,
   CHART_DRAWING_SAVE_DELAY_MILLISECONDS,
 } from '~/composables/use-chart-drawing-board-sync'
 import { TEN_O_CLOCK, anchorOf, chartDrawingOf, horizontalLineAt, savedBoardOf } from '../fixtures/chart-drawing'
@@ -481,6 +482,30 @@ describe('useChartDrawingBoardSync：重讀', () => {
 
     expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(1)
   })
+
+  it('切回視窗連續觸發 visibilitychange 與 focus 只重讀一次，超過冷卻時間後才再次重讀', async () => {
+    vi.useFakeTimers()
+    const boardProxy = chartDrawingBoardProxyOf()
+    syncUnderTest(boardProxy)
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(1)
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS - 1)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(3)
+  })
 })
 
 describe('useChartDrawingBoardSync：移除助手畫的全部', () => {
@@ -511,6 +536,30 @@ describe('useChartDrawingBoardSync：移除助手畫的全部', () => {
     expect(sync.announcement.value?.traditionalChinese).toContain('沒能移除助手畫的繪圖')
     expect(sync.board.value.assistantDrawingCount).toBe(1)
     expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(1)
+  })
+
+  it('切回視窗連續觸發 visibilitychange 與 focus 只重讀一次，超過冷卻時間後才再次重讀', async () => {
+    vi.useFakeTimers()
+    const boardProxy = chartDrawingBoardProxyOf()
+    syncUnderTest(boardProxy)
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(1)
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(CHART_DRAWING_RETURN_REFRESH_COOLDOWN_MILLISECONDS - 1)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(boardProxy.fetchBoard).toHaveBeenCalledTimes(3)
   })
 })
 
