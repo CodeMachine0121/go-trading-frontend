@@ -41,7 +41,7 @@ export function useChartIndicators(
   /** 已套用的那幾筆，依加入的順序。順序決定沒挑過顏色時誰先拿到哪個顏色。 */
   const appliedIndicators = ref<AppliedIndicatorDto[]>([])
   /** 算成功的那幾筆該畫的線。失敗與計算中的不在裡面——圖上就不會有它們。 */
-  const chartIndicators = ref<ChartIndicatorDto[]>([])
+  const chartIndicators = shallowRef<ChartIndicatorDto[]>([])
   const calculatingIds = ref<number[]>([])
   /** 每一筆各自的失敗說明。一筆失敗只標在它自己旁邊，其他筆照常畫。 */
   const failureMessages = ref<Map<number, LocalizedTextVo>>(new Map())

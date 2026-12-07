@@ -74,9 +74,9 @@ const aggregationIntervalChoices = ref<AggregationIntervalChoiceDto[]>([])
 const aggregationIntervalChoice = ref<AggregationIntervalChoiceDto>(
   kCandleChartApplication.defaultAggregationIntervalChoice())
 
-const chart = ref<KCandleChartDto | null>(null)
+const chart = shallowRef<KCandleChartDto | null>(null)
 /** 圖上實際要畫的那一段（含右側留白），由領域回答。 */
-const drawnRange = ref<DrawnKCandleRangeVo | null>(null)
+const drawnRange = shallowRef<DrawnKCandleRangeVo | null>(null)
 
 /**
  * 使用者最後**要求**看的那一段。被拒絕之後換粗細、換合約再試時，
@@ -98,7 +98,7 @@ let viewportController: AbortController | null = null
 /** 目前選著的那一個合約標的的完整樣子，由挑合約那一格交過來。還不知道時是 null。 */
 const selectedContractTradingSymbol = ref<ContractTradingSymbolDto | null>(null)
 /** 最近一則即時更新說了什麼。還沒有任何一則時是 null。 */
-const latestLiveReport = ref<LiveKCandleReportDto | null>(null)
+const latestLiveReport = shallowRef<LiveKCandleReportDto | null>(null)
 /** 正在跟的那一條：怎麼停、怎麼接上一段；沒在跟時是 null。 */
 let following: LiveKCandleFollowingDto | null = null
 /** 手上這批取回來的樣子（沒有併進即時 K 線）。理由與現貨圖表那一份相同。 */

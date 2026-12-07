@@ -87,7 +87,7 @@ const aggregationIntervalChoices = ref<AggregationIntervalChoiceDto[]>([])
 const aggregationIntervalChoice = ref<AggregationIntervalChoiceDto>(
   kCandleChartApplication.defaultAggregationIntervalChoice())
 
-const chart = ref<KCandleChartDto | null>(null)
+const chart = shallowRef<KCandleChartDto | null>(null)
 
 /**
  * 圖上**實際**要畫的那一段：從第幾根到第幾根。
@@ -99,7 +99,7 @@ const chart = ref<KCandleChartDto | null>(null)
  * 每分鐘把讀圖的人的畫面推一下，比留白被慢慢吃掉難受得多，
  * 而他下一次動圖表時留白就回來了。
  */
-const drawnRange = ref<DrawnKCandleRangeVo | null>(null)
+const drawnRange = shallowRef<DrawnKCandleRangeVo | null>(null)
 
 /**
  * 使用者最後**要求**看的那一段。與上面那一對不同：那一對是**畫出來**的那一段。
@@ -145,7 +145,7 @@ const chartTitle = computed(() => {
 })
 
 /** 最近一則即時更新說了什麼。還沒有任何一則時是 null。 */
-const latestLiveReport = ref<LiveKCandleReportDto | null>(null)
+const latestLiveReport = shallowRef<LiveKCandleReportDto | null>(null)
 /** 目前選著的那一檔完整的樣子，由挑標的那個欄位交過來。 */
 const selectedTradingSymbol = ref<TradingSymbolDto | null>(null)
 
