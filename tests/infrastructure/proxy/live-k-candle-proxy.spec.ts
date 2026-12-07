@@ -6,6 +6,9 @@ import type { ISessionStorageProxy } from '~/domain/interface/i-session-storage-
 import { signedInSessionStorage, signedOutSessionStorage } from '../../fixtures/session-storage'
 
 const RECONNECT_DELAY_MILLISECONDS = 3000
+const MAX_RECONNECT_DELAY_MILLISECONDS = 30_000
+const JITTER_RATIO = 0.2
+const HIDDEN_PAUSE_GRACE_MILLISECONDS = 30_000
 
 /**
  * 後端那一端的串流。測試只寫進原始的位元組，proxy 怎麼切成一則一則是它自己的事——
@@ -48,6 +51,9 @@ function aWireUpdate(status: string, overrides: Record<string, string | null> = 
 
 const fetchMock = vi.fn<typeof fetch>()
 
+/** 每一則開過的跟盤。結束時一律停掉，免得上一則的跟盤聽到下一則切分頁。 */
+const followings: (() => void)[] = []
+
 function requestAt(index: number) {
   const call = fetchMock.mock.calls[index]
   if (call === undefined) {
@@ -62,18 +68,26 @@ function follow(
     followRoute?: string
     sessionStorage?: ISessionStorageProxy
     hooks?: BackendRequestHooks
+    random?: () => number
   } = {},
 ) {
   const received: LiveKCandleUpdate[] = []
+  const onResume = vi.fn<(pausedSince: Date) => void>()
   const stop = new LiveKCandleProxy(
     'http://backend.test',
     options.followRoute ?? '/k-candles/live',
     options.sessionStorage ?? signedInSessionStorage(),
     options.hooks,
     RECONNECT_DELAY_MILLISECONDS,
-  ).followKCandles('BTCUSDT', update => received.push(update))
+    MAX_RECONNECT_DELAY_MILLISECONDS,
+    JITTER_RATIO,
+    // 0.5 是浮動的正中間：間隔不多不少，就是那一步本身。
+    options.random ?? vi.fn().mockReturnValue(0.5),
+    HIDDEN_PAUSE_GRACE_MILLISECONDS,
+  ).followKCandles('BTCUSDT', update => received.push(update), onResume)
+  followings.push(stop)
 
-  return { received, stop }
+  return { received, stop, onResume }
 }
 
 async function followAnOpenStream() {
@@ -90,10 +104,31 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
+/** 分頁在不在前景。測試要切的時候才切；每一則結束時切回前景。 */
+let tabHidden = false
+
+function switchTab(hidden: boolean) {
+  tabHidden = hidden
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+beforeEach(() => {
+  tabHidden = false
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => tabHidden })
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true, get: () => (tabHidden ? 'hidden' : 'visible'),
+  })
+})
+
 afterEach(() => {
+  for (const stop of followings.splice(0)) {
+    stop()
+  }
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  Reflect.deleteProperty(document, 'hidden')
+  Reflect.deleteProperty(document, 'visibilityState')
 })
 
 describe('跟一個交易標的', () => {
@@ -341,14 +376,14 @@ describe('LiveKCandleProxy 不把別人的錯當成自己斷線', () => {
     const stream = anOpenStream()
     fetchMock.mockResolvedValueOnce(stream.response)
     const received: string[] = []
-    new LiveKCandleProxy('http://backend.test', '/k-candles/live', signedInSessionStorage(),
+    followings.push(new LiveKCandleProxy('http://backend.test', '/k-candles/live', signedInSessionStorage(),
       undefined, RECONNECT_DELAY_MILLISECONDS)
       .followKCandles('BTCUSDT', (update) => {
         if (update.status === 'forming') {
           throw new Error('畫面那一邊壞了')
         }
         received.push(update.status)
-      })
+      }))
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
 
     await stream.send(aWireUpdate('forming'))
@@ -471,5 +506,184 @@ describe('LiveKCandleProxy 遇到登入過期', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(onSignedOut).not.toHaveBeenCalled()
     expect(received).toHaveLength(0)
+  })
+})
+
+describe('LiveKCandleProxy 接連重接失敗時越等越久', () => {
+  it('每失敗一次間隔加倍，到三十秒為止', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockRejectedValue(new TypeError('連不上'))
+    follow()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    for (const [attempt, delay] of [3000, 6000, 12_000, 24_000, 30_000, 30_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(fetchMock).toHaveBeenCalledTimes(attempt + 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetchMock).toHaveBeenCalledTimes(attempt + 2)
+    }
+  })
+
+  it.each([
+    { random: 0, delay: 2400 },
+    { random: 1, delay: 3600 },
+  ])('間隔上下浮動兩成（亂數 $random → $delay 毫秒）', async ({ random, delay }) => {
+    vi.useFakeTimers()
+    fetchMock.mockRejectedValue(new TypeError('連不上'))
+    follow({ random: () => random })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    await vi.advanceTimersByTimeAsync(delay - 1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('連線收到過任何一行（包括保活註解）才算接上：之後再斷，從頭等起', async () => {
+    vi.useFakeTimers()
+    const first = anOpenStream()
+    const second = anOpenStream()
+    const third = anOpenStream()
+    fetchMock
+      .mockResolvedValueOnce(first.response)
+      .mockResolvedValueOnce(second.response)
+      .mockResolvedValueOnce(third.response)
+    const { received } = follow()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    // 第一條什麼都沒收到就斷：下一次等三秒，再下一次就要等六秒。
+    await first.drop()
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MILLISECONDS)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // 第二條只收到一行保活註解就斷：那也是接上了，所以又回到三秒。
+    await second.writeRaw(': ping\n\n')
+    await second.drop()
+    await vi.waitFor(() => expect(received).toHaveLength(2))
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MILLISECONDS)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('接上就斷、一行都沒收到時，間隔照樣加長', async () => {
+    vi.useFakeTimers()
+    const first = anOpenStream()
+    const second = anOpenStream()
+    fetchMock.mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response)
+      .mockResolvedValueOnce(anOpenStream().response)
+    const { received } = follow()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    await first.drop()
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MILLISECONDS)
+    await second.drop()
+    await vi.waitFor(() => expect(received).toHaveLength(2))
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MILLISECONDS)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MILLISECONDS)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('後端的保活註解不是一則更新：不往內傳，也不被當成讀不懂', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { received, stream } = await followAnOpenStream()
+
+    await stream.writeRaw(': ping\n\n')
+    await stream.send(aWireUpdate('forming'))
+
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    expect(received[0]?.status).toBe('forming')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('斷了又接、接了又斷很多次，也不在任何訊號上累積等著的收尾，停了之後不留計時', async () => {
+    vi.useFakeTimers()
+    const addEventListener = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+    fetchMock.mockRejectedValue(new TypeError('連不上'))
+    const { stop, received } = follow()
+
+    for (let cycle = 0; cycle < 20; cycle += 1) {
+      await vi.advanceTimersByTimeAsync(MAX_RECONNECT_DELAY_MILLISECONDS)
+    }
+    expect(received.length).toBeGreaterThanOrEqual(20)
+    expect(addEventListener.mock.calls.filter(([type]) => type === 'abort')).toHaveLength(0)
+
+    stop()
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('LiveKCandleProxy 在背景分頁裡暫停', () => {
+  it('切到背景不到寬限就回來：連線一直都在，也不說停了', async () => {
+    vi.useFakeTimers()
+    const { received, stream } = await followAnOpenStream()
+
+    switchTab(true)
+    await vi.advanceTimersByTimeAsync(HIDDEN_PAUSE_GRACE_MILLISECONDS - 1)
+    switchTab(false)
+    await vi.advanceTimersByTimeAsync(HIDDEN_PAUSE_GRACE_MILLISECONDS)
+
+    expect(requestAt(0).init.signal?.aborted).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await stream.send(aWireUpdate('forming'))
+    await vi.waitFor(() => expect(received.map(update => update.status)).toEqual(['forming']))
+  })
+
+  it('在背景待滿寬限就收掉連線，不說停了、不重接；回到前景立刻接回並說從何時暫停', async () => {
+    vi.useFakeTimers()
+    const second = anOpenStream()
+    fetchMock.mockResolvedValueOnce(anOpenStream().response).mockResolvedValueOnce(second.response)
+    const { received, onResume } = follow()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    switchTab(true)
+    await vi.advanceTimersByTimeAsync(HIDDEN_PAUSE_GRACE_MILLISECONDS)
+    const pausedAt = new Date()
+
+    expect(requestAt(0).init.signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(MAX_RECONNECT_DELAY_MILLISECONDS * 4)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(received).toHaveLength(0)
+    expect(onResume).not.toHaveBeenCalled()
+
+    switchTab(false)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(onResume).toHaveBeenCalledTimes(1)
+    expect(onResume.mock.calls[0]?.[0].getTime()).toBe(pausedAt.getTime())
+    await second.send(aWireUpdate('forming'))
+    await vi.waitFor(() => expect(received.map(update => update.status)).toEqual(['forming']))
+  })
+
+  it('一開始就在背景：先不接，回到前景才接，並說一次從何時暫停', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockResolvedValueOnce(anOpenStream().response)
+    tabHidden = true
+    const startedAt = new Date()
+    const { onResume } = follow()
+    await vi.advanceTimersByTimeAsync(HIDDEN_PAUSE_GRACE_MILLISECONDS * 2)
+
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    switchTab(false)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(onResume).toHaveBeenCalledTimes(1)
+    expect(onResume.mock.calls[0]?.[0].getTime()).toBe(startedAt.getTime())
+  })
+
+  it('停了之後不再理會分頁切換', async () => {
+    const removeEventListener = vi.spyOn(document, 'removeEventListener')
+    const { stop } = await followAnOpenStream()
+
+    stop()
+
+    expect(removeEventListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+    switchTab(true)
+    switchTab(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

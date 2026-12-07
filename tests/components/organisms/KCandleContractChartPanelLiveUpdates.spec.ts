@@ -55,10 +55,14 @@ function buildSpotProxy(): IKCandleProxy {
 
 /** 一條由測試決定何時說話的合約通道，記得每一次是替哪一個合約標的開的。 */
 function controllableFeed() {
-  const follows: { symbol: string, onUpdate: (update: LiveKCandleUpdate) => void }[] = []
+  const follows: {
+    symbol: string
+    onUpdate: (update: LiveKCandleUpdate) => void
+    onResume?: (pausedSince: Date) => void
+  }[] = []
   const stopped = { count: 0 }
-  const followKCandles = vi.fn<ILiveKCandleProxy['followKCandles']>((symbol, onUpdate) => {
-    follows.push({ symbol, onUpdate })
+  const followKCandles = vi.fn<ILiveKCandleProxy['followKCandles']>((symbol, onUpdate, onResume) => {
+    follows.push({ symbol, onUpdate, onResume })
 
     return () => {
       stopped.count += 1
@@ -79,7 +83,12 @@ function controllableFeed() {
     reportTo(follows.length - 1, status, openTime, closePrice)
   }
 
-  return { followKCandles, report, reportTo, stopped, follows }
+  /** 分頁從背景回來、最近開的那一條從暫停接回：說一聲是從何時開始暫停的。 */
+  function resume(pausedSince: Date) {
+    follows[follows.length - 1]?.onResume?.(pausedSince)
+  }
+
+  return { followKCandles, report, reportTo, resume, stopped, follows }
 }
 
 async function mountPanel(
@@ -445,5 +454,38 @@ describe('手上這批從開頭就有 K 線時', () => {
     expect(feed.followKCandles).toHaveBeenCalledTimes(1)
     expect(feed.stopped.count).toBe(0)
     expect(drawnCloses(wrapper)).toEqual(['59000', '60000', '64000', '64050'])
+  })
+})
+
+describe('分頁從背景回來', () => {
+  it('暫停期間圖上走完了一根：照目前這一段補取一次，畫面不重新擺位', async () => {
+    const feed = controllableFeed()
+    const findKCandleContractSeries = vi.fn().mockImplementation(async ({ symbol }: { symbol: string }) =>
+      new KCandleContractSeriesVo(
+        [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
+    const wrapper = await mountPanel(feed, undefined, findKCandleContractSeries)
+    const before = wrapper.findComponent(KCandleChart).props('drawnRange')
+    expect(findKCandleContractSeries).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(new Date('2026-09-23T12:40:00.000Z'))
+    feed.resume(new Date('2026-09-23T12:10:00.000Z'))
+    await flushPromises()
+
+    expect(findKCandleContractSeries).toHaveBeenCalledTimes(2)
+    expect(wrapper.findComponent(KCandleChart).props('drawnRange')).toEqual(before)
+  })
+
+  it('暫停期間還在同一根裡：什麼都不補', async () => {
+    const feed = controllableFeed()
+    const findKCandleContractSeries = vi.fn().mockImplementation(async ({ symbol }: { symbol: string }) =>
+      new KCandleContractSeriesVo(
+        [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
+    await mountPanel(feed, undefined, findKCandleContractSeries)
+
+    vi.setSystemTime(new Date('2026-09-23T12:14:00.000Z'))
+    feed.resume(new Date('2026-09-23T12:01:00.000Z'))
+    await flushPromises()
+
+    expect(findKCandleContractSeries).toHaveBeenCalledTimes(1)
   })
 })

@@ -269,3 +269,17 @@ describe('畫面看更粗的刻度時，五分鐘的變動要併進所屬的那�
     expect(merged.kCandles[1]?.openTime.toISOString()).toBe('2026-09-03T10:25:00.000Z')
   })
 })
+
+describe('背景暫停期間圖上是不是少了一根', () => {
+  it.each([
+    { interval: '1h', pausedSince: '2026-09-03T10:10:00.000Z', now: '2026-09-03T10:50:00.000Z', missed: false },
+    { interval: '1h', pausedSince: '2026-09-03T10:50:00.000Z', now: '2026-09-03T11:05:00.000Z', missed: true },
+    { interval: '1d', pausedSince: '2026-09-03T23:00:00.000Z', now: '2026-09-04T01:00:00.000Z', missed: true },
+    { interval: '1m', pausedSince: '2026-09-03T10:00:10.000Z', now: '2026-09-03T10:00:50.000Z', missed: false },
+    { interval: '1m', pausedSince: '2026-09-03T10:00:50.000Z', now: '2026-09-03T10:01:10.000Z', missed: true },
+  ])('$interval 一根的圖，$pausedSince 暫停到 $now：$missed', ({ interval, pausedSince, now, missed }) => {
+    const liveChart = new LiveKCandleChartDomain(chartOf(interval, ['2026-09-03T10:00:00.000Z']))
+
+    expect(liveChart.missedAKCandleSince(new Date(pausedSince), new Date(now))).toBe(missed)
+  })
+})

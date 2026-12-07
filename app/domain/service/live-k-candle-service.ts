@@ -23,11 +23,15 @@ export class LiveKCandleService {
    * 交出去的是一份**報告**而不是一張圖，因為呼叫端需要知道的不只是圖變成什麼樣子，
    * 還有「這一則是不是一根走完了」（要重算指標）與「是不是跟不動了」（要明說）。
    * 讓呼叫端自己從圖去推這兩件事是推不出來的。
+   *
+   * 分頁在背景時通道會暫停；接回來時若暫停期間圖上走完了至少一根，就叫 `onCatchUpNeeded`——
+   * 那一段要重新去取，通道不會補送。
    */
   followKCandles(
     symbol: string,
     chart: KCandleChartDto,
     onReport: (report: LiveKCandleReportDto) => void,
+    onCatchUpNeeded?: () => void,
   ): LiveKCandleFollowingDto {
     let liveChart = new LiveKCandleChartDomain(chart)
 
@@ -42,6 +46,10 @@ export class LiveKCandleService {
         update.status === 'marketClosed',
         update.status === 'ended',
       ))
+    }, (pausedSince) => {
+      if (liveChart.missedAKCandleSince(pausedSince, new Date())) {
+        onCatchUpNeeded?.()
+      }
     })
 
     return new LiveKCandleFollowingDto(stop, (extendedChart) => {

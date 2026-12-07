@@ -61,6 +61,16 @@ export class LiveKCandleChartDomain {
       || openTime >= coveredEnd)))
   }
 
+  /**
+   * 從暫停那一刻到現在，圖上是不是至少走完了一根——也就是兩者之間跨過了一個格子的起點。
+   *
+   * 沒跨過的話，暫停期間錯過的只是正在走的那一根的一部分，下一則更新就會把它補齊；
+   * 跨過了，圖上就少了整整一根，得去補上那一段。
+   */
+  missedAKCandleSince(pausedSince: Date, now: Date): boolean {
+    return this.bucketStartOf(now.getTime()) > this.bucketStartOf(pausedSince.getTime())
+  }
+
   /** 併好之後這張圖的樣子，也是畫面拿得到的唯一形狀。 */
   toChartDto(): KCandleChartDto {
     if (this.liveKCandles.size === 0) {

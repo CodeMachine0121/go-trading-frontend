@@ -289,6 +289,15 @@ function followTheMarket(followedChart: KCandleChartDto) {
       if (report.hasClosedAKCandle) {
         void chartIndicators.recalculateAfterKCandleClosed(report.chart)
       }
+    }, () => {
+      // 背景暫停期間圖上走完了至少一根：照目前這一段重新取一次，不重新擺位。理由與現貨圖表相同。
+      if (generation !== followGeneration) {
+        return
+      }
+
+      void showViewport(new KCandleChartViewportDto(
+        symbol.value, requestedStartTime.value, requestedEndTime.value, loadedChart,
+        aggregationIntervalChoice.value), false)
     })
 }
 

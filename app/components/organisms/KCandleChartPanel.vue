@@ -430,6 +430,16 @@ function followTheMarket(followedChart: KCandleChartDto) {
       if (report.hasClosedAKCandle) {
         void chartIndicators.recalculateAfterKCandleClosed(report.chart)
       }
+    }, () => {
+      // 分頁在背景時跟盤暫停過，而那段時間裡圖上走完了至少一根：重新照目前這一段取一次。
+      // 不重新擺位——使用者回來時看到的應該是他離開時的位置，只是右邊補齊了。
+      if (generation !== followGeneration) {
+        return
+      }
+
+      void showViewport(new KCandleChartViewportDto(
+        symbol.value, requestedStartTime.value, requestedEndTime.value, loadedChart,
+        aggregationIntervalChoice.value), false)
     })
 }
 
