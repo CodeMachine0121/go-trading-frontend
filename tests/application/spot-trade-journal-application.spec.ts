@@ -130,6 +130,12 @@ function prefill(overrides: Partial<Record<keyof SpotTradePrefill, unknown>> = {
   )
 }
 
+async function listOf(application: SpotTradeJournalApplication, filter: SpotTradeListFilterDto) {
+  const snapshot = await application.refineJournal(await application.loadJournal(), filter)
+
+  return application.listTrades(snapshot, filter)
+}
+
 describe('SpotTradeJournalApplication.getTrade', () => {
   it('平倉後的結果：淨損益、報酬率、R，市場台股以新台幣計', async () => {
     const { application, recordProxy } = setup()
@@ -291,7 +297,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   it('摘要依市場分組，沒有平倉的市場不列；計數與待檢討', async () => {
     const { application } = withTrades()
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.marketSummaries.map(summary => summary.marketLabel.in('zh-TW'))).toEqual(['台股'])
     const firstFigure = list.marketSummaries[0]?.figures[0]
@@ -304,7 +310,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   it('每一列：市場、來源、買進賣出均價、持有中標浮與報酬率不適用', async () => {
     const { application } = withTrades()
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.rows[0]).toMatchObject({ averageBuyPriceText: '1,050', averageSellPriceText: '1,120' })
     expect([list.rows[0]?.marketLabel, list.rows[0]?.sourceLabel].map(text => text?.in('zh-TW'))).toEqual(['台股', '自行判斷'])
@@ -326,7 +332,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   ])('依%s篩選', async (_name, filter, expectedIds) => {
     const { application } = withTrades()
 
-    expect((await application.listTrades(filter)).rows.map(row => row.id)).toEqual(expectedIds)
+    expect((await listOf(application, filter)).rows.map(row => row.id)).toEqual(expectedIds)
   })
 
   it('沒有交易與沒有符合篩選各說一句', async () => {
@@ -334,10 +340,10 @@ describe('SpotTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(new SpotTradeRecordPage([], 0))
     recordProxy.findStatistics.mockResolvedValue(spotStatistics())
 
-    expect((await application.listTrades(new SpotTradeListFilterDto())).emptyMessage?.in('zh-TW')).toContain('還沒有任何現貨交易')
+    expect((await listOf(application, new SpotTradeListFilterDto())).emptyMessage?.in('zh-TW')).toContain('還沒有任何現貨交易')
 
     recordProxy.listTrades.mockResolvedValue(new SpotTradeRecordPage([buildSpotRecord()], 1))
-    expect((await application.listTrades(new SpotTradeListFilterDto('open'))).emptyMessage?.in('zh-TW')).toBe('沒有符合篩選的交易')
+    expect((await listOf(application, new SpotTradeListFilterDto('open'))).emptyMessage?.in('zh-TW')).toBe('沒有符合篩選的交易')
   })
 })
 
@@ -395,10 +401,9 @@ describe('SpotTradeJournalApplication 記一筆', () => {
     expect(application.previewDraft(draft(overrides)).missingFieldMessage?.in('zh-TW')).toBe(message)
   })
 
-  it('第一筆買進隨新增送出，其餘依序加上；標的轉大寫、手續費留白不送', async () => {
+  it('第一筆買進與其餘買賣在同一發新增裡送出；標的轉大寫、手續費留白不送', async () => {
     const { application, recordProxy } = setup()
-    recordProxy.recordTrade.mockResolvedValue(buildSpotRecord({ status: 'open' }))
-    recordProxy.addFill.mockResolvedValue(buildSpotRecord())
+    recordProxy.recordTrade.mockResolvedValue(buildSpotRecord())
 
     const saved = await application.recordDraft(draft({
       symbol: 'btcusdt',
@@ -413,55 +418,68 @@ describe('SpotTradeJournalApplication 記一筆', () => {
     expect(writeDto).toMatchObject({ symbol: 'BTCUSDT', tradingStrategyId: 7, setupTagIds: [4], journalLinkIdentifier: 'link-88' })
     expect(writeDto.firstBuyFill).toMatchObject({ kind: 'buy', fee: null })
     expect(writeDto.plannedStopLossPrice.toString()).toBe('1000')
-    expect(recordProxy.addFill.mock.calls[0]?.[1]).toMatchObject({ kind: 'sell' })
-    expect(recordProxy.addFill.mock.calls[0]?.[1].fee.toString()).toBe('1983')
+    const additionalFills = recordProxy.recordTrade.mock.calls[0]?.[1]
+    expect(additionalFills).toHaveLength(1)
+    expect(additionalFills[0]).toMatchObject({ kind: 'sell' })
+    expect(additionalFills[0].fee.toString()).toBe('1983')
+    expect(recordProxy.recordTrade).toHaveBeenCalledTimes(1)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
     expect(saved.statusLabel.in('zh-TW')).toBe('已平倉')
   })
 
-  it('後面的賣出被拒時說已建立哪一筆、第幾筆沒存成功', async () => {
+  it('新交易的第一筆買進排最前面一起新增，其餘照原順序跟著送', async () => {
     const { application, recordProxy } = setup()
     recordProxy.recordTrade.mockResolvedValue(buildSpotRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('賣出超過持有 1000'), new TradeFormFieldVo('exitQuantity')))
 
-    const failure = await application.recordDraft(draft({ fills: [draftFill(), draftFill({ kind: 'sell', quantityText: '1500' })] })).catch(error => error)
+    await application.recordDraft(draft({ fills: [draftFill({ kind: 'sell', quantityText: '100' }), draftFill()] }))
 
-    expect((failure as TradeRejectedError).message).toBe('已建立 #5，但第 2 筆沒有存成功：賣出超過持有 1000')
-    expect((failure as TradeRejectedError).recordedTradeId).toBe(5)
-    expect((failure as TradeRejectedError).savedFillCount).toBe(1)
+    expect(recordProxy.recordTrade.mock.calls[0]?.[0].firstBuyFill).toMatchObject({ kind: 'buy' })
+    expect(recordProxy.recordTrade.mock.calls[0]?.[1].map((fill: { kind: string }) => fill.kind)).toEqual(['sell'])
   })
 
-  it('對既有交易加第二筆失敗時說前幾筆已存下，連不上也一樣', async () => {
+  it.each([
+    ['一筆', [draftFill()]],
+    ['兩筆', [draftFill(), draftFill({ kind: 'sell', quantityText: '500' })]],
+    ['三筆', [draftFill(), draftFill({ quantityText: '200' }), draftFill({ kind: 'sell', quantityText: '500' })]],
+  ])('對既有交易加%s買賣時整批一次送出', async (_name, fills) => {
     const { application, recordProxy } = setup()
-    recordProxy.addFill.mockResolvedValueOnce(buildSpotRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValueOnce(new Error('network'))
-    const submittedDraft = draft({ symbol: '', fills: [draftFill(), draftFill({ kind: 'sell', quantityText: '500' })] })
+    recordProxy.addFills.mockResolvedValue(buildSpotRecord({ status: 'open' }))
 
-    const failure = await application.addDraftFills(5, submittedDraft, []).catch((error: unknown) => error)
+    await application.addDraftFills(5, draft({ symbol: '', fills }), [])
 
-    expect(failure).toBeInstanceOf(TradeRejectedError)
-    expect((failure as TradeRejectedError).message).toMatch(/^前 1 筆已存下，第 2 筆沒有存成功：/)
-    expect((failure as TradeRejectedError).savedFillCount).toBe(1)
-    expect(application.submittedDraftFillPositions(submittedDraft, false)).toEqual([0, 1])
+    expect(recordProxy.addFills).toHaveBeenCalledTimes(1)
+    expect(recordProxy.addFills.mock.calls[0]?.[1]).toHaveLength(fills.length)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
   })
 
-  it('新交易送出的順序：第一筆買進排最前面', () => {
-    const { application } = setup()
+  it.each([
+    ['新增', (application: SpotTradeJournalApplication) => application.recordDraft(draft({ fills: [draftFill(), draftFill({ kind: 'sell', quantityText: '1500' })] })), 'recordTrade'],
+    ['加在既有交易', (application: SpotTradeJournalApplication) => application.addDraftFills(5, draft({ symbol: '', fills: [draftFill(), draftFill({ kind: 'sell', quantityText: '1500' })] }), []), 'addFills'],
+  ] as const)('%s被後端整批拒絕時原樣帶回後端的話與欄位，不說存了幾筆', async (_name, save, proxyMethod) => {
+    const { application, recordProxy } = setup()
+    const rejection = new TradeRejectedError(new UntranslatedTextVo('賣出超過持有 1000'), new TradeFormFieldVo('exitQuantity'))
+    recordProxy[proxyMethod].mockRejectedValue(rejection)
 
-    expect(application.submittedDraftFillPositions(
-      draft({ fills: [draftFill({ kind: 'sell', quantityText: '100' }), draftFill()] }), true)).toEqual([1, 0])
+    const failure = await save(application).catch((error: unknown) => error)
+
+    expect(failure).toBe(rejection)
+    expect((failure as TradeRejectedError).message).toBe('賣出超過持有 1000')
+    expect((failure as TradeRejectedError).formField?.field).toBe('exitQuantity')
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
   })
 
   it('對既有交易加賣出時連同既有的買進一起算', async () => {
     const { application, recordProxy } = setup()
     const existing = (buildSpotRecord({ status: 'open' })).toDomain().toDto()
-    recordProxy.addFill.mockResolvedValue(buildSpotRecord())
+    recordProxy.addFills.mockResolvedValue(buildSpotRecord())
 
     const preview = application.previewDraft(draft({ symbol: '', fills: [draftFill({ kind: 'sell', quantityText: '600' })] }), existing.fills)
     await application.addDraftFills(5, draft({ symbol: '', fills: [draftFill({ kind: 'sell', quantityText: '600' })] }), existing.fills)
 
     expect(preview.missingFieldMessage).toBeNull()
     expect(preview.holdingText).toBe('-600')
-    expect(recordProxy.addFill.mock.calls[0]?.[0]).toBe(5)
+    expect(recordProxy.addFills.mock.calls[0]?.[0]).toBe(5)
   })
 
   it('預填欄位只有還等於預填值的才算', async () => {
@@ -742,7 +760,7 @@ describe('SpotTradeJournalApplication 邊界', () => {
     ], 2))
     recordProxy.findStatistics.mockResolvedValue(spotStatistics())
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.rows[0]?.sourceLabel.in('zh-TW')).toBe('台積電趨勢 #88')
     expect(list.rows[0]?.returnRate.text.in('zh-TW')).toBe('不適用')
@@ -800,18 +818,7 @@ describe('SpotTradeJournalApplication 邊界', () => {
     await expect(application.recordDraft(draft({ symbol: '' }))).rejects.toThrow('請填標的')
     await expect(application.addDraftFills(5, draft({ symbol: '', fills: [] }), existing.fills)).rejects.toThrow('至少要有一筆填好價格與數量的買進或賣出')
     expect(recordProxy.recordTrade).not.toHaveBeenCalled()
-    expect(recordProxy.addFill).not.toHaveBeenCalled()
-  })
-
-  it('後面的買賣遇到非規則的錯誤時，仍說已建立哪一筆並帶出原因', async () => {
-    const { application, recordProxy } = setup()
-    recordProxy.recordTrade.mockResolvedValue(buildSpotRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRecordNotFoundError('找不到這筆交易'))
-
-    const failure = await application.recordDraft(draft({ fills: [draftFill(), draftFill({ kind: 'sell' })] })).catch((error: unknown) => error)
-
-    expect((failure as TradeRejectedError).message).toBe('已建立 #5，但第 2 筆沒有存成功：找不到這筆交易')
-    expect((failure as TradeRejectedError).cause).toBeInstanceOf(TradeRecordNotFoundError)
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
   })
 
   it('價格路徑：沒有計畫止損時不畫那條線', async () => {

@@ -4,6 +4,7 @@ import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contra
 import type { ContractTradeRecordDto } from '~/domain/models/dto/contract-trade-record-dto'
 import type { ContractTradeListDto } from '~/domain/models/dto/contract-trade-list-dto'
 import type { ContractTradeListFilterDto } from '~/domain/models/dto/contract-trade-list-filter-dto'
+import { ContractTradeJournalSnapshotDto } from '~/domain/models/dto/contract-trade-journal-snapshot-dto'
 import type { ContractTradeDraftDto } from '~/domain/models/dto/contract-trade-draft-dto'
 import type { ContractTradeDraftPreviewDto } from '~/domain/models/dto/contract-trade-draft-preview-dto'
 import type { ContractTradeFillDto } from '~/domain/models/dto/contract-trade-fill-dto'
@@ -49,13 +50,32 @@ export class ContractTradeJournalService {
     private readonly kCandleContractProxy: IKCandleContractProxy,
   ) {}
 
-  async listTrades(filter: ContractTradeListFilterDto): Promise<ContractTradeListDto> {
+  async loadJournal(signal?: AbortSignal): Promise<ContractTradeJournalSnapshotDto> {
+    const query = new ContractTradeListQueryDto(null, null, LIST_LIMIT)
     const [page, statistics] = await Promise.all([
-      this.contractTradeRecordProxy.listTrades(new ContractTradeListQueryDto(null, null, LIST_LIMIT)),
-      this.contractTradeRecordProxy.findStatistics(DEFAULT_TRADE_STATISTICS_PERIOD),
+      this.contractTradeRecordProxy.listTrades(query, signal),
+      this.contractTradeRecordProxy.findStatistics(DEFAULT_TRADE_STATISTICS_PERIOD, signal),
     ])
 
-    return new ContractTradeListDomain(page.records, statistics, filter).toDto()
+    return new ContractTradeJournalSnapshotDto(page.records, page.total, statistics, page.records, query)
+  }
+
+  async refineJournal(
+    snapshot: ContractTradeJournalSnapshotDto,
+    filter: ContractTradeListFilterDto,
+    signal?: AbortSignal,
+  ): Promise<ContractTradeJournalSnapshotDto> {
+    const listDomain = new ContractTradeListDomain(snapshot, filter)
+    const query = listDomain.unfetchedRowsQuery(LIST_LIMIT)
+    if (query === null) {
+      return snapshot
+    }
+
+    return listDomain.toRefinedSnapshot((await this.contractTradeRecordProxy.listTrades(query, signal)).records, query)
+  }
+
+  listTrades(snapshot: ContractTradeJournalSnapshotDto, filter: ContractTradeListFilterDto): ContractTradeListDto {
+    return new ContractTradeListDomain(snapshot, filter).toDto()
   }
 
   async getTrade(id: number): Promise<ContractTradeRecordDto> {
@@ -82,16 +102,11 @@ export class ContractTradeJournalService {
     return new ContractTradeDraftDomain(draft, setting).differsFrom(initialDraft)
   }
 
-  submittedDraftFillPositions(draft: ContractTradeDraftDto, setting: TradeJournalSettingDto, forNewTrade: boolean): number[] {
-    return new ContractTradeDraftDomain(draft, setting).submittedFillPositions(forNewTrade)
-  }
-
   async recordDraft(draft: ContractTradeDraftDto, setting: TradeJournalSettingDto): Promise<ContractTradeRecordDto> {
     const submission = new ContractTradeDraftDomain(draft, setting).toRecordSubmission()
-    const recorded = await this.contractTradeRecordProxy.recordTrade(submission.record)
 
-    return (await this.appendFills(recorded.id, submission.additionalFills, recorded.id))
-      ?? recorded.toDomain().toDto()
+    return (await this.contractTradeRecordProxy.recordTrade(submission.record, submission.additionalFills))
+      .toDomain().toDto()
   }
 
   async addDraftFills(
@@ -100,11 +115,8 @@ export class ContractTradeJournalService {
     setting: TradeJournalSettingDto,
     existingFills: readonly ContractTradeFillDto[],
   ): Promise<ContractTradeRecordDto> {
-    const [firstFillWriteDto, ...otherFillWriteDtos]
-      = new ContractTradeDraftDomain(draft, setting, existingFills).toFillWriteDtos()
-    const afterFirstFill = (await this.contractTradeRecordProxy.addFill(id, firstFillWriteDto)).toDomain().toDto()
-
-    return (await this.appendFills(id, otherFillWriteDtos, null)) ?? afterFirstFill
+    return (await this.contractTradeRecordProxy.addFills(
+      id, new ContractTradeDraftDomain(draft, setting, existingFills).toFillWriteDtos())).toDomain().toDto()
   }
 
   async amendFill(id: number, amendment: ContractTradeFillAmendmentDto): Promise<ContractTradeRecordDto> {
@@ -160,14 +172,14 @@ export class ContractTradeJournalService {
       period => new TradeStatisticsPeriodDomain(period).toOptionDto())
   }
 
-  async getStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatisticsDto> {
+  async getStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatisticsDto> {
     return new ContractTradeStatisticsDomain(
-      await this.contractTradeRecordProxy.findStatistics(period)).toDto()
+      await this.contractTradeRecordProxy.findStatistics(period, signal)).toDto()
   }
 
-  async getLiveComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparisonDto> {
+  async getLiveComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<ContractTradeLiveComparisonDto> {
     return new ContractTradeLiveComparisonDomain(
-      await this.tradingStrategyProxy.findContractTradeComparison(tradingStrategyId)).toDto()
+      await this.tradingStrategyProxy.findContractTradeComparison(tradingStrategyId, signal)).toDto()
   }
 
   describeFailure(error: unknown): TradeFailureDto {
@@ -179,37 +191,5 @@ export class ContractTradeJournalService {
     const series = await this.kCandleContractProxy.findKCandleContractSeries(pricePath.toLoadPlan())
 
     return pricePath.toDto(series.kCandles)
-  }
-
-  private async appendFills(
-    id: number,
-    fillWriteDtos: readonly ContractTradeFillWriteDto[],
-    recordedTradeId: number | null,
-  ): Promise<ContractTradeRecordDto | null> {
-    const appended: ContractTradeRecordDto[] = []
-    for (const [index, fillWriteDto] of fillWriteDtos.entries()) {
-      try {
-        appended.push((await this.contractTradeRecordProxy.addFill(id, fillWriteDto)).toDomain().toDto())
-      }
-      catch (error: unknown) {
-        const savedFillCount = index + 1
-        const reason = new TradeFailureDomain(error).toDto().message
-        throw new TradeRejectedError(
-          recordedTradeId === null
-            ? new LocalizedTextVo(
-                `前 ${savedFillCount} 筆已存下，第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `The first ${savedFillCount} ${savedFillCount === 1 ? 'fill was' : 'fills were'} saved, but fill ${savedFillCount + 1} was not: ${reason.english}`)
-            : new LocalizedTextVo(
-                `已建立 #${recordedTradeId}，但第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `Created #${recordedTradeId}, but fill ${savedFillCount + 1} was not saved: ${reason.english}`),
-          error instanceof TradeRejectedError ? error.formField : null,
-          recordedTradeId,
-          savedFillCount,
-          { cause: error },
-        )
-      }
-    }
-
-    return appended.at(-1) ?? null
   }
 }

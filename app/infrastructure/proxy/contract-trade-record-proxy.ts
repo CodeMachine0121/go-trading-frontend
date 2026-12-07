@@ -226,12 +226,13 @@ const LIQUIDATION_REASONS: Readonly<Record<string, TradeUnavailableReason>> = {
 }
 
 export class ContractTradeRecordProxy extends BackendApiProxy implements IContractTradeRecordProxy {
-  async recordTrade(writeDto: ContractTradeRecordWriteDto): Promise<ContractTradeRecord> {
+  async recordTrade(writeDto: ContractTradeRecordWriteDto, additionalFills: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord> {
     const body: BackendRequestBody = {
       symbol: writeDto.symbol,
       direction: writeDto.direction,
       ...(writeDto.leverage === null ? {} : { leverage: writeDto.leverage.toString() }),
       firstEntryFill: this.toFillBody(writeDto.firstEntryFill),
+      ...(additionalFills.length === 0 ? {} : { additionalFills: additionalFills.map(fill => this.toFillBody(fill)) }),
       plan: {
         plannedStopLossPrice: writeDto.plannedStopLossPrice?.toString() ?? null,
         plannedTakeProfitPrice: writeDto.plannedTakeProfitPrice?.toString() ?? null,
@@ -246,14 +247,14 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
     return this.requestRecord(CONTRACT_TRADE_RECORDS_ENDPOINT, 'POST', body)
   }
 
-  async listTrades(queryDto: ContractTradeListQueryDto): Promise<ContractTradeRecordPage> {
+  async listTrades(queryDto: ContractTradeListQueryDto, signal?: AbortSignal): Promise<ContractTradeRecordPage> {
     const query: Record<string, string> = {
       ...(queryDto.status === null ? {} : { status: queryDto.status }),
       ...(queryDto.symbol === null ? {} : { symbol: queryDto.symbol }),
       ...(queryDto.limit === null ? {} : { limit: String(queryDto.limit) }),
     }
     const pageWire = await this.requestBackend<{ totalCount?: number, trades?: ContractTradeRecordWire[] }>(
-      CONTRACT_TRADE_RECORDS_ENDPOINT, { query })
+      CONTRACT_TRADE_RECORDS_ENDPOINT, { query, signal })
 
     return new ContractTradeRecordPage(
       (pageWire.trades ?? []).map((tradeWire) => {
@@ -301,6 +302,12 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
       `${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/fills`, 'POST', this.toFillBody(fillWriteDto))
   }
 
+  async addFills(id: number, fillWriteDtos: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord> {
+    return this.requestRecord(`${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/fills/batch`, 'POST', {
+      fills: fillWriteDtos.map(fill => this.toFillBody(fill)),
+    })
+  }
+
   async amendFill(id: number, fillId: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord> {
     return this.requestRecord(
       `${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/fills/${fillId}`, 'PUT', this.toFillBody(fillWriteDto))
@@ -338,9 +345,9 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
       `${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/setup-tags`, 'PUT', { setupTagIds: [...setupTagIds] })
   }
 
-  async findStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatistics> {
+  async findStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatistics> {
     const statisticsWire = await this.requestBackend<ContractTradeStatisticsWire>(
-      `${CONTRACT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period } })
+      `${CONTRACT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period }, signal })
 
     return new ContractTradeStatistics(
       (statisticsWire.period || period) as TradeStatisticsPeriod,
@@ -435,8 +442,6 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
       return new TradeRejectedError(
         new UntranslatedTextVo(error.message),
         formField === undefined ? null : new TradeFormFieldVo(formField),
-        null,
-        0,
         { cause: error })
     }
 

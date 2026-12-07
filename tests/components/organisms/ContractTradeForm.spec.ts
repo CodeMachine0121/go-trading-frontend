@@ -184,9 +184,8 @@ describe('ContractTradeForm：記一筆', () => {
     expect(recordProxy.recordTrade.mock.calls[0]?.[0]).toMatchObject({ tradingStrategyId: 5, setupTagIds: [6, 1] })
   })
 
-  it('後面的成交沒存成功時提供前往已建立的那一筆', async () => {
-    recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('請求有誤'), null))
+  it('多筆成交被整批拒絕時只寫原話，不提供前往（什麼都沒建立）', async () => {
+    recordProxy.recordTrade.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('請求有誤'), null))
     const wrapper = mountForm()
     await flushPromises()
     await wrapper.get('[data-testid="trade-symbol"]').setValue('BTCUSDT')
@@ -198,8 +197,9 @@ describe('ContractTradeForm：記一筆', () => {
     await wrapper.get('[data-testid="contract-trade-form"]').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="form-rejection"]').text()).toContain('已建立 #27')
-    expect(wrapper.get('[data-testid="form-rejection-go"]').text()).toBe('前往 #27')
+    expect(wrapper.get('[data-testid="form-rejection"]').text()).toContain('請求有誤')
+    expect(wrapper.find('[data-testid="form-rejection-go"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="fill-price"]')).toHaveLength(2)
   })
 })
 
@@ -250,7 +250,7 @@ describe('ContractTradeForm：從連結打開', () => {
 describe('ContractTradeForm：對既有交易加成交', () => {
   it('不再問合約標的與計畫，連結帶的是加一筆進場', async () => {
     recordProxy.findJournalLink.mockResolvedValue(prefill('addEntryFill'))
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
+    recordProxy.addFills.mockResolvedValue(buildRecord({ status: 'open' }))
     const wrapper = mountForm({ existingRecord: buildRecord({ status: 'open' }).toDomain().toDto(), journalLinkIdentifier: 'link-412' })
     await flushPromises()
 
@@ -261,7 +261,7 @@ describe('ContractTradeForm：對既有交易加成交', () => {
     await wrapper.get('[data-testid="contract-trade-form"]').trigger('submit')
     await flushPromises()
 
-    expect(recordProxy.addFill).toHaveBeenCalledWith(27, expect.objectContaining({ kind: 'entry' }))
+    expect(recordProxy.addFills).toHaveBeenCalledWith(27, [expect.objectContaining({ kind: 'entry' })])
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 

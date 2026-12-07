@@ -60,7 +60,6 @@ export function useContractTradeDraft(
   const rejectionMessage = ref<LocalizedTextVo | null>(null)
   const rejectedField = ref<TradeFormField | null>(null)
   const conflictingTradeId = ref<number | null>(null)
-  const recordedTradeId = ref<number | null>(null)
 
   function newFill(kind: ContractTradeFillKind, priceText = '', quantityText = ''): ContractTradeDraftFillInputDto {
     nextFillKey += 1
@@ -208,7 +207,6 @@ export function useContractTradeDraft(
     rejectionMessage.value = null
     rejectedField.value = null
     conflictingTradeId.value = null
-    recordedTradeId.value = null
 
     const record = existingRecord()
     const submittedDraft = toDraftDto()
@@ -224,11 +222,6 @@ export function useContractTradeDraft(
       rejectionMessage.value = contractTradeJournalApplication.describeFailure(error).message
       if (error instanceof TradeRejectedError) {
         rejectedField.value = error.formField?.field ?? null
-        recordedTradeId.value = error.recordedTradeId
-        const savedPositions = contractTradeJournalApplication
-          .submittedDraftFillPositions(submittedDraft, setting.value, record === null)
-          .slice(0, error.savedFillCount)
-        fills.value = fills.value.filter((_, position) => !savedPositions.includes(position))
       }
       if (error instanceof TradeAlreadyOpenError) {
         conflictingTradeId.value = error.existingTradeId
@@ -268,7 +261,6 @@ export function useContractTradeDraft(
     rejectionMessage,
     rejectedField,
     conflictingTradeId,
-    recordedTradeId,
     loadReferenceData,
     applyJournalLink,
     addFill,
