@@ -72,6 +72,20 @@ Scenario: 一支都沒套用時，一根走完不發生任何計算
   And 畫面上看得到最新那一根
   When 一根走完
   Then 不發生任何計算
+
+# Amended 2026-12-07: "一根走完" means a bar **of the chart's own aggregation interval** closed.
+Scenario: Coarse chart recalculates once per chart bar, not once per minute
+  Given the chart shows one bar per hour and the latest bar is visible
+  And one strategy script is applied
+  When the 10:59 one-minute candle closes
+  Then the indicator is recalculated once
+  And the 10:01 to 10:58 one-minute closes before it caused no recalculation
+
+Scenario: A bar whose last minute never arrived still counts as closed
+  Given the chart shows one bar per hour and the latest bar is visible
+  And the last update of the 10:00 bar was the 10:57 forming minute
+  When the first update of the 11:00 bar arrives
+  Then the indicator is recalculated once for the closed 10:00 bar
 ```
 
 ### US-02 — 在看過去，就停在那一段 [priority: P0]
@@ -178,6 +192,10 @@ flowchart TD
 - **在看現在時，計算截止時間就是現在**——不由畫面指定，交給系統自己判斷。
 - **在看過去時，計算截止時間是顯示區間的右端。**
 - **「一根走完就重算」只在看現在時成立**。看過去時，一根走完與他正在看的那一段無關。
+- **(Amended 2026-12-07) 「一根」是圖上那一根，不是來源那一根。** The live source sends one-minute candles;
+  a recalculation is due only when a bar of the chart's aggregation interval closes — its last minute
+  closed, or a later bar began (gap rollover) — and at most once per bar. On a one-minute chart this is
+  every minute, as before; on a one-day chart it is once a day instead of 1,440 times.
 - **既有規則一字不改**：顯示區間沒真的變就不重算；停手三百毫秒才算；
   拖動期間不算；每一支各記自己第幾次要求，只採用最新那一次。
 - **即時更新不因為使用者往回看而停下來**：最新那一根照樣更新，只是他看不到。
@@ -205,6 +223,8 @@ flowchart TD
 
 - **Performance:**
   在看現在時，一根走完才重算一次——五分鐘一次，不必節流。
+  (Amended 2026-12-07: the live source is one minute, and "一根" is the chart's bar — so the rate is one
+  recalculation per chart bar: every minute on 1m, once an hour on 1h, once a day on 1d.)
   看過去時完全不重算，比現在更省。
 
 - **Security:** 無新增。

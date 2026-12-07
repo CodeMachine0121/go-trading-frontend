@@ -310,3 +310,29 @@ KCandleChartPanel.vue
 ### Open decisions
 
 - 「即時已停止」的說明文字，與既有錯誤訊息的語氣統一——實作時定案。
+
+---
+
+## Amendment 2026-12-07 — hot path, reconnect policy, background tabs
+
+Design: `.sdd/2026-12-07-live-k-candle-sse-performance/ARCH.md`. Changes to this slice's components:
+
+- **`LiveKCandleProxy`.** Reconnects back off exponentially from 3 s to 30 s with ±20 % jitter; the
+  attempt counter resets only when a frame arrives (an event or the backend's `: ping` keep-alive). One
+  reconnect timer per follow replaces the `abort` listener that used to be added on every stall. When the
+  tab stays hidden for 30 s the connection is closed without a `stalled` report; when the tab is shown
+  again it reconnects immediately and reports when the pause began (`onResume`). A follow started in a
+  hidden tab starts paused.
+- **`ILiveKCandleProxy.followKCandles`** gains an optional `onResume(pausedSince: Date)` callback.
+- **`LiveKCandleChartDomain`.** No longer clones the whole live map and re-sorts every bar per update: it
+  recomputes only the affected chart bucket and replaces or appends the last element, keeping every
+  earlier `KCandleDto` identical (`===`). Raw one-minute candles are kept only for the latest two chart
+  buckets; older touched buckets are kept as their merged bar. It also answers "did a chart bar close?"
+  and "did a pause miss a chart bar?". The "five-minute" wording above is historical: the live source is
+  one minute.
+- **`KCandleChartDto.liveBase`** names the loaded chart a live result grew from only at its tail, so the
+  canvas can take an O(1) path.
+- **`LiveKCandleService`** reports `hasClosedAKCandle` from the domain and, after a pause that missed a
+  chart bar, asks the panel (`onCatchUpNeeded`) to re-run its current viewport without repositioning;
+  `rebasedOnto` keeps the live candles without double counting.
+- **Panels** hold `chart`, `drawnRange` and `latestLiveReport` in `shallowRef`.

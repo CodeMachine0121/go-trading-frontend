@@ -213,3 +213,17 @@ flowchart TD
   - 圖表送出的根數取「手上這批的根數」、算到哪一刻取「已取回區間的結束」——
     兩者都直接來自圖上那一批，因此線涵蓋的正是圖上畫得出來的那一段。
   - 曲線用繪圖函式庫的線圖，水平線用主序列的價格線。
+
+---
+
+## Amendment 2026-12-07 — surgical indicator drawing and cached theme colours
+
+`KCandleChart.vue` no longer removes and re-adds every price line and line series whenever the indicator
+list changes. It keeps them in maps keyed by `${appliedIndicatorId}:${lineKey}` (the applied-indicator id
+is required because one strategy script may be applied twice with the same line keys) and per key:
+removes vanished lines, leaves unchanged ones alone, applies a colour-only change with `applyOptions`, and
+calls `setData` on the existing series when its points changed. "Unchanged" is judged by `points` identity
+and colour, not by the series DTO's identity, because colour arrangement rebuilds every series DTO.
+Theme changes and time-zone changes still redraw everything. Theme colours read through
+`getComputedStyle` are cached per token and the cache is cleared on every theme change, so a live tick no
+longer triggers style resolution. Design: `.sdd/2026-12-07-live-k-candle-sse-performance/ARCH.md` §2.5.

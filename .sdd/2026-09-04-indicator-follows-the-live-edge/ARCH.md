@@ -231,3 +231,17 @@ if (!range.showsTheLatestKCandle(chart.latestKCandleOpenTime)) {
 ### Open decisions
 
 - 無。BRIEF 的兩項未定案已在 PRD 定案（邊界取「含」、切回來時等停手）。
+
+---
+
+## Amendment 2026-12-07 — which close triggers the live-edge recalculation
+
+`LiveKCandleReportDto.hasClosedAKCandle` used to be `update.status === 'closed'`, i.e. every closed
+**one-minute** source candle (the comments here say five minutes; the backend's live candle is one
+minute). It now comes from `LiveKCandleChartDomain`, which reports a close only when a bar of the
+**chart's** aggregation interval closes: the update is a closed minute whose end lands on the bucket
+boundary, or the update opens a later bucket while the previous one was never reported closed (gap
+rollover). Each bucket is reported at most once (`lastClosedBucketStart`). `use-chart-indicators.ts`
+is unchanged on this path: `recalculateAfterKCandleClosed` simply runs less often, and only for shown
+indicators (see `2026-09-05-collapsible-console-chrome` BRIEF, superseded line). Design:
+`.sdd/2026-12-07-live-k-candle-sse-performance/ARCH.md` §2.2.
