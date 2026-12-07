@@ -432,15 +432,24 @@ describe('圖上那一根是不是剛走完', () => {
     return new LiveKCandleUpdate('BTCUSDT', 'closed', kCandleOf(openTime))
   }
 
-  /** 依序收下每一則，交出每一則之後「走完了沒」。 */
-  function closesAfter(interval: string, updates: LiveKCandleUpdate[]): boolean[] {
+  /**
+   * 依序收下每一則，交出每一則之後「走完了沒」。
+   * 取回來的那一批最後一根預設就是第一則所在的那一格——取回之後那一格還沒走完。
+   */
+  function closesAfter(
+    interval: string, updates: LiveKCandleUpdate[], loadedLatestOpenTime?: string,
+  ): boolean[] {
+    const bucketMilliseconds = intervalOf(interval).minutes * 60_000
+    const firstOpenTime = updates[0]!.kCandle!.openTime.getTime()
+    const loadedLatest = loadedLatestOpenTime
+      ?? new Date(Math.floor(firstOpenTime / bucketMilliseconds) * bucketMilliseconds).toISOString()
     const verdicts: boolean[] = []
     updates.reduce((live, update) => {
       const next = live.applying(update)
       verdicts.push(next.closedAChartKCandle)
 
       return next
-    }, new LiveKCandleChartDomain(chartOf(interval, ['2026-09-03T00:00:00.000Z'])))
+    }, new LiveKCandleChartDomain(chartOf(interval, [loadedLatest])))
 
     return verdicts
   }
@@ -471,6 +480,20 @@ describe('圖上那一根是不是剛走完', () => {
       closedAt('2026-09-03T10:59:00.000Z'),
       formingAt('2026-09-03T11:00:00.000Z'),
     ])).toEqual([true, false])
+  })
+
+  it.each([
+    { interval: '5m', loadedLatest: '2026-09-03T10:55:00.000Z', first: '2026-09-03T11:00:00.000Z' },
+    { interval: '1h', loadedLatest: '2026-09-03T10:00:00.000Z', first: '2026-09-03T11:00:00.000Z' },
+    { interval: '1d', loadedLatest: '2026-09-02T00:00:00.000Z', first: '2026-09-03T00:00:00.000Z' },
+  ])('$interval：取回時最後一根還在走，第一則就落在下一格——那一根在這之間走完了，算一次', ({ interval, loadedLatest, first }) => {
+    // 10:59:59 取回、11:00:01 才收到第一則：沒有這一次，指標要等到再下一根才算進 10:55 那一根。
+    expect(closesAfter(interval, [formingAt(first), formingAt(first)], loadedLatest)).toEqual([true, false])
+  })
+
+  it('取回時最後一根就是第一則所在的那一格：第一則不算', () => {
+    expect(closesAfter('5m', [formingAt('2026-09-03T10:57:00.000Z')], '2026-09-03T10:55:00.000Z'))
+      .toEqual([false])
   })
 
   it('還在走的那一分鐘不算', () => {

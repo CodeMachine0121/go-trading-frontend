@@ -88,7 +88,10 @@ export class LiveKCandleChartDomain {
 
     // 圖上那一根走完了：這一分鐘是那一格的最後一分鐘、而且收完了；
     // 或者下一格已經開始，而上一格還沒說過走完（最後那一分鐘的收盤沒收到）。
+    // 剛開始跟、還沒收到任何一則時，「上一格」是畫出來的最後一根：取回那一批時它還在走，
+    // 第一則就落在下一格的話，它是在取回與第一則之間走完的。
     const previousLatest = this.latestLiveBucketStart
+      ?? this.rendered[this.rendered.length - 1]?.openTime.getTime() ?? null
     const closesItsBucket = update.status === 'closed'
       && this.bucketStartOf(openTime + LIVE_K_CANDLE_MILLISECONDS) > bucketStart
       && bucketStart !== this.lastClosedBucketStart
