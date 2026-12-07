@@ -2,6 +2,7 @@ import type { SpotTradeJournalService } from '~/domain/service/spot-trade-journa
 import type { SpotTradeRecordDto } from '~/domain/models/dto/spot-trade-record-dto'
 import type { SpotTradeListDto } from '~/domain/models/dto/spot-trade-list-dto'
 import type { SpotTradeListFilterDto } from '~/domain/models/dto/spot-trade-list-filter-dto'
+import type { SpotTradeJournalSnapshotDto } from '~/domain/models/dto/spot-trade-journal-snapshot-dto'
 import type { SpotTradeDraftDto } from '~/domain/models/dto/spot-trade-draft-dto'
 import type { SpotTradeDraftPreviewDto } from '~/domain/models/dto/spot-trade-draft-preview-dto'
 import type { SpotTradeFillDto } from '~/domain/models/dto/spot-trade-fill-dto'
@@ -20,8 +21,20 @@ import type { TradeStatisticsPeriod } from '~/domain/models/vo/trade-statistics-
 export class SpotTradeJournalApplication {
   constructor(private readonly spotTradeJournalService: SpotTradeJournalService) {}
 
-  async listTrades(filter: SpotTradeListFilterDto): Promise<SpotTradeListDto> {
-    return this.spotTradeJournalService.listTrades(filter)
+  async loadJournal(signal?: AbortSignal): Promise<SpotTradeJournalSnapshotDto> {
+    return this.spotTradeJournalService.loadJournal(signal)
+  }
+
+  async refineJournal(
+    snapshot: SpotTradeJournalSnapshotDto,
+    filter: SpotTradeListFilterDto,
+    signal?: AbortSignal,
+  ): Promise<SpotTradeJournalSnapshotDto> {
+    return this.spotTradeJournalService.refineJournal(snapshot, filter, signal)
+  }
+
+  listTrades(snapshot: SpotTradeJournalSnapshotDto, filter: SpotTradeListFilterDto): SpotTradeListDto {
+    return this.spotTradeJournalService.listTrades(snapshot, filter)
   }
 
   async getTrade(id: number): Promise<SpotTradeRecordDto> {
@@ -88,12 +101,12 @@ export class SpotTradeJournalApplication {
     return this.spotTradeJournalService.listStatisticsPeriods()
   }
 
-  async getStatistics(period: TradeStatisticsPeriod): Promise<SpotTradeStatisticsDto> {
-    return this.spotTradeJournalService.getStatistics(period)
+  async getStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<SpotTradeStatisticsDto> {
+    return this.spotTradeJournalService.getStatistics(period, signal)
   }
 
-  async getLiveComparison(tradingStrategyId: number): Promise<SpotTradeLiveComparisonDto> {
-    return this.spotTradeJournalService.getLiveComparison(tradingStrategyId)
+  async getLiveComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<SpotTradeLiveComparisonDto> {
+    return this.spotTradeJournalService.getLiveComparison(tradingStrategyId, signal)
   }
 
   describeFailure(error: unknown): TradeFailureDto {

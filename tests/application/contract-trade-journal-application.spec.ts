@@ -6,6 +6,7 @@ import type { IContractTradeRecordProxy } from '~/domain/interface/i-contract-tr
 import type { ITradingStrategyProxy } from '~/domain/interface/i-trading-strategy-proxy'
 import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contract-proxy'
 import { ContractTradeListFilterDto } from '~/domain/models/dto/contract-trade-list-filter-dto'
+import { ContractTradeListQueryDto } from '~/domain/models/dto/contract-trade-list-query-dto'
 import { ContractTradeDraftDto } from '~/domain/models/dto/contract-trade-draft-dto'
 import { ContractTradeDraftFillDto } from '~/domain/models/dto/contract-trade-draft-fill-dto'
 import type { ContractTradeFillWriteDto } from '~/domain/models/dto/contract-trade-fill-write-dto'
@@ -87,6 +88,12 @@ function kCandleContract(openTime: string): KCandleContract {
     new ContractPriceLineVo(new Decimal(1), new Decimal(1), new Decimal(1), new Decimal(1)), null, null)
 }
 
+async function listOf(application: ContractTradeJournalApplication, filter: ContractTradeListFilterDto) {
+  const snapshot = await application.refineJournal(await application.loadJournal(), filter)
+
+  return application.listTrades(snapshot, filter)
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -97,7 +104,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary()]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const list = await application.listTrades(new ContractTradeListFilterDto())
+    const list = await listOf(application, new ContractTradeListFilterDto())
 
     expect(list.periodLabel.in('zh-TW')).toBe('最近 30 天')
     expect(list.summaryFigures.map(figure => [figure.label.in('zh-TW'), figure.text.in('zh-TW')])).toEqual([
@@ -110,7 +117,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     expect(list.summaryFigures.map(figure => figure.note?.in('zh-TW'))).toEqual([
       'USDT，已扣費用', '14 勝 16 敗', '每筆期望值', '總賺 ÷ 總賠', '手續費＋資金費',
     ])
-    expect(recordProxy.findStatistics).toHaveBeenCalledWith('30d')
+    expect(recordProxy.findStatistics).toHaveBeenCalledWith('30d', undefined)
   })
 
   it('每一列呈現交易的每一項，淨損益以上漲色標示', async () => {
@@ -118,7 +125,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary()]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const [row] = (await application.listTrades(new ContractTradeListFilterDto())).rows
+    const [row] = (await listOf(application, new ContractTradeListFilterDto())).rows
 
     expect(row).toMatchObject({
       id: 27,
@@ -145,7 +152,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary(overrides)]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const [row] = (await application.listTrades(new ContractTradeListFilterDto())).rows
+    const [row] = (await listOf(application, new ContractTradeListFilterDto())).rows
 
     expect(row?.sourceLabel.in('zh-TW')).toBe(expectedSource)
   })
@@ -158,7 +165,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     })]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const [row] = (await application.listTrades(new ContractTradeListFilterDto())).rows
+    const [row] = (await listOf(application, new ContractTradeListFilterDto())).rows
 
     expect(row?.profit.text.in('zh-TW')).toBe('+38.20')
     expect(row?.profit.note?.in('zh-TW')).toBe('浮')
@@ -173,7 +180,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     })]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const [row] = (await application.listTrades(new ContractTradeListFilterDto())).rows
+    const [row] = (await listOf(application, new ContractTradeListFilterDto())).rows
 
     expect(row?.profit.text.in('zh-TW')).toBe('沒有最新價，無法估算')
     expect(row?.profit.tone).toBe('muted')
@@ -187,7 +194,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary({ netProfit })]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const [row] = (await application.listTrades(new ContractTradeListFilterDto())).rows
+    const [row] = (await listOf(application, new ContractTradeListFilterDto())).rows
 
     expect(row?.profit.text.in('zh-TW')).toBe(expectedText)
     expect(row?.profit.tone).toBe(expectedTone)
@@ -203,7 +210,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     ]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const list = await application.listTrades(new ContractTradeListFilterDto('closed'))
+    const list = await listOf(application, new ContractTradeListFilterDto('closed'))
 
     expect(list.pendingReviewCount).toBe(2)
     expect(list.rows.map(row => row.id)).toEqual([1, 2])
@@ -219,8 +226,8 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     ]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const linked = await application.listTrades(new ContractTradeListFilterDto('open', 'linked', 'BTCUSDT'))
-    const selfJudged = await application.listTrades(new ContractTradeListFilterDto('all', 'selfJudged'))
+    const linked = await listOf(application, new ContractTradeListFilterDto('open', 'linked', 'BTCUSDT'))
+    const selfJudged = await listOf(application, new ContractTradeListFilterDto('all', 'selfJudged'))
 
     expect(linked.rows.map(row => row.id)).toEqual([1])
     expect(linked.symbolOptions).toEqual(['BTCUSDT', 'ETHUSDT'])
@@ -232,7 +239,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics({ closedTradeCount: 0 }))
 
-    const list = await application.listTrades(new ContractTradeListFilterDto())
+    const list = await listOf(application, new ContractTradeListFilterDto())
 
     expect(list.emptyMessage?.in('zh-TW')).toContain('還沒有任何交易')
     expect(list.emptyMessage?.in('zh-TW')).toContain('記到交易日誌')
@@ -245,7 +252,7 @@ describe('ContractTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary()]))
     recordProxy.findStatistics.mockResolvedValue(buildStatistics())
 
-    const list = await application.listTrades(new ContractTradeListFilterDto('open'))
+    const list = await listOf(application, new ContractTradeListFilterDto('open'))
 
     expect(list.emptyMessage?.in('zh-TW')).toBe('沒有符合篩選的交易')
   })
@@ -918,7 +925,7 @@ describe('ContractTradeJournalApplication.getStatistics', () => {
       ['有關聯策略', '22 筆', '56%', '+0.71R'],
       ['自行判斷', '8 筆', '25%', '−0.28R'],
     ])
-    expect(recordProxy.findStatistics).toHaveBeenCalledWith('30d')
+    expect(recordProxy.findStatistics).toHaveBeenCalledWith('30d', undefined)
   })
 
   it('期間內沒有已平倉交易時不畫空圖、不寫 0%', async () => {
@@ -1287,7 +1294,7 @@ describe('ContractTradeJournalApplication 英文說法', () => {
       new ContractTradeLiveComparisonRow('ETHUSDT', new ContractTradePerformance(8, 0.38, 0.5, null), new ContractTradePerformance(20, 0.61, 0.6, 0.62), null),
     ]))
 
-    const list = await application.listTrades(new ContractTradeListFilterDto())
+    const list = await listOf(application, new ContractTradeListFilterDto())
     const record = await application.getTrade(27)
     const statistics = await application.getStatistics('30d')
     const comparison = await application.getLiveComparison(9)
@@ -1341,5 +1348,96 @@ describe('ContractTradeJournalApplication 英文說法', () => {
     expect(failure).toBeInstanceOf(TradeRejectedError)
     expect((failure as TradeRejectedError).localizedMessage.in('en'))
       .toBe('Created #27, but fill 2 was not saved: 出場數量超過目前持倉 0.030')
+  })
+})
+
+describe('ContractTradeJournalApplication 讀一次、換篩選不重讀', () => {
+  it('進頁讀一次最近 200 筆與 30 天統計，兩發都帶著中止訊號', async () => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary()]))
+    recordProxy.findStatistics.mockResolvedValue(buildStatistics())
+    const signal = new AbortController().signal
+
+    await application.loadJournal(signal)
+
+    expect(recordProxy.listTrades).toHaveBeenCalledTimes(1)
+    expect(recordProxy.listTrades).toHaveBeenCalledWith(new ContractTradeListQueryDto(null, null, 200), signal)
+    expect(recordProxy.findStatistics).toHaveBeenCalledTimes(1)
+    expect(recordProxy.findStatistics).toHaveBeenCalledWith('30d', signal)
+  })
+
+  it.each([
+    ['狀態', new ContractTradeListFilterDto('open')],
+    ['來源', new ContractTradeListFilterDto('all', 'linked')],
+    ['標的', new ContractTradeListFilterDto('all', 'all', 'ETHUSDT')],
+  ])('最近那一頁已是全部時，換%s篩選不打後端', async (_name, filter) => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary({ id: 1, symbol: 'ETHUSDT', status: 'open' })]))
+    recordProxy.findStatistics.mockResolvedValue(buildStatistics())
+    const snapshot = await application.loadJournal()
+
+    const refined = await application.refineJournal(snapshot, filter)
+
+    expect(refined).toBe(snapshot)
+    expect(recordProxy.listTrades).toHaveBeenCalledTimes(1)
+    expect(recordProxy.findStatistics).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['狀態', new ContractTradeListFilterDto('open'), new ContractTradeListQueryDto('open', null, 200)],
+    ['標的', new ContractTradeListFilterDto('all', 'all', 'ETHUSDT'), new ContractTradeListQueryDto(null, 'ETHUSDT', 200)],
+    ['狀態加標的', new ContractTradeListFilterDto('closed', 'linked', 'ETHUSDT'), new ContractTradeListQueryDto('closed', 'ETHUSDT', 200)],
+  ])('裝不下全部時，%s篩選只補讀列表，帶著那一份條件', async (_name, filter, expectedQuery) => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.listTrades.mockResolvedValueOnce(buildPage([buildSummary({ id: 1 })], 250))
+    recordProxy.findStatistics.mockResolvedValue(buildStatistics())
+    const snapshot = await application.loadJournal()
+    recordProxy.listTrades.mockResolvedValueOnce(buildPage([buildSummary({ id: 2 })], 1))
+    const signal = new AbortController().signal
+
+    await application.refineJournal(snapshot, filter, signal)
+
+    expect(recordProxy.listTrades).toHaveBeenCalledTimes(2)
+    expect(recordProxy.listTrades).toHaveBeenLastCalledWith(expectedQuery, signal)
+    expect(recordProxy.findStatistics).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['只換來源', new ContractTradeListFilterDto('all', 'selfJudged')],
+    ['回到全部', new ContractTradeListFilterDto()],
+  ])('裝不下全部時，%s也不打後端', async (_name, filter) => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.listTrades.mockResolvedValue(buildPage([buildSummary()], 250))
+    recordProxy.findStatistics.mockResolvedValue(buildStatistics())
+    const snapshot = await application.loadJournal()
+
+    await application.refineJournal(snapshot, filter)
+
+    expect(recordProxy.listTrades).toHaveBeenCalledTimes(1)
+  })
+
+  it('補讀過的條件再挑一次不重讀；頁首的數字仍從最近那一頁算', async () => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.listTrades.mockResolvedValueOnce(buildPage([
+      buildSummary({ id: 1, symbol: 'BTCUSDT', status: 'closed' }),
+      buildSummary({ id: 2, symbol: 'ETHUSDT', status: 'open' }),
+    ], 250))
+    recordProxy.findStatistics.mockResolvedValue(buildStatistics())
+    const filter = new ContractTradeListFilterDto('open')
+    const snapshot = await application.loadJournal()
+    recordProxy.listTrades.mockResolvedValueOnce(buildPage([
+      buildSummary({ id: 2, symbol: 'ETHUSDT', status: 'open' }),
+      buildSummary({ id: 9, symbol: 'SOLUSDT', status: 'open' }),
+    ], 2))
+
+    const refined = await application.refineJournal(snapshot, filter)
+    const refinedAgain = await application.refineJournal(refined, filter)
+    const list = application.listTrades(refinedAgain, filter)
+
+    expect(recordProxy.listTrades).toHaveBeenCalledTimes(2)
+    expect(list.rows.map(row => row.id)).toEqual([2, 9])
+    expect(list.symbolOptions).toEqual(['BTCUSDT', 'ETHUSDT'])
+    expect(list.pendingReviewCount).toBe(1)
+    expect(list.tradeCountsLabel.in('zh-TW')).toBe(application.listTrades(snapshot, new ContractTradeListFilterDto()).tradeCountsLabel.in('zh-TW'))
   })
 })

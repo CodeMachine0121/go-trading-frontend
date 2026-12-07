@@ -130,6 +130,12 @@ function prefill(overrides: Partial<Record<keyof SpotTradePrefill, unknown>> = {
   )
 }
 
+async function listOf(application: SpotTradeJournalApplication, filter: SpotTradeListFilterDto) {
+  const snapshot = await application.refineJournal(await application.loadJournal(), filter)
+
+  return application.listTrades(snapshot, filter)
+}
+
 describe('SpotTradeJournalApplication.getTrade', () => {
   it('平倉後的結果：淨損益、報酬率、R，市場台股以新台幣計', async () => {
     const { application, recordProxy } = setup()
@@ -291,7 +297,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   it('摘要依市場分組，沒有平倉的市場不列；計數與待檢討', async () => {
     const { application } = withTrades()
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.marketSummaries.map(summary => summary.marketLabel.in('zh-TW'))).toEqual(['台股'])
     const firstFigure = list.marketSummaries[0]?.figures[0]
@@ -304,7 +310,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   it('每一列：市場、來源、買進賣出均價、持有中標浮與報酬率不適用', async () => {
     const { application } = withTrades()
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.rows[0]).toMatchObject({ averageBuyPriceText: '1,050', averageSellPriceText: '1,120' })
     expect([list.rows[0]?.marketLabel, list.rows[0]?.sourceLabel].map(text => text?.in('zh-TW'))).toEqual(['台股', '自行判斷'])
@@ -326,7 +332,7 @@ describe('SpotTradeJournalApplication.listTrades', () => {
   ])('依%s篩選', async (_name, filter, expectedIds) => {
     const { application } = withTrades()
 
-    expect((await application.listTrades(filter)).rows.map(row => row.id)).toEqual(expectedIds)
+    expect((await listOf(application, filter)).rows.map(row => row.id)).toEqual(expectedIds)
   })
 
   it('沒有交易與沒有符合篩選各說一句', async () => {
@@ -334,10 +340,10 @@ describe('SpotTradeJournalApplication.listTrades', () => {
     recordProxy.listTrades.mockResolvedValue(new SpotTradeRecordPage([], 0))
     recordProxy.findStatistics.mockResolvedValue(spotStatistics())
 
-    expect((await application.listTrades(new SpotTradeListFilterDto())).emptyMessage?.in('zh-TW')).toContain('還沒有任何現貨交易')
+    expect((await listOf(application, new SpotTradeListFilterDto())).emptyMessage?.in('zh-TW')).toContain('還沒有任何現貨交易')
 
     recordProxy.listTrades.mockResolvedValue(new SpotTradeRecordPage([buildSpotRecord()], 1))
-    expect((await application.listTrades(new SpotTradeListFilterDto('open'))).emptyMessage?.in('zh-TW')).toBe('沒有符合篩選的交易')
+    expect((await listOf(application, new SpotTradeListFilterDto('open'))).emptyMessage?.in('zh-TW')).toBe('沒有符合篩選的交易')
   })
 })
 
@@ -742,7 +748,7 @@ describe('SpotTradeJournalApplication 邊界', () => {
     ], 2))
     recordProxy.findStatistics.mockResolvedValue(spotStatistics())
 
-    const list = await application.listTrades(new SpotTradeListFilterDto())
+    const list = await listOf(application, new SpotTradeListFilterDto())
 
     expect(list.rows[0]?.sourceLabel.in('zh-TW')).toBe('台積電趨勢 #88')
     expect(list.rows[0]?.returnRate.text.in('zh-TW')).toBe('不適用')

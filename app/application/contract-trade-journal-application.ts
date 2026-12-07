@@ -2,6 +2,7 @@ import type { ContractTradeJournalService } from '~/domain/service/contract-trad
 import type { ContractTradeRecordDto } from '~/domain/models/dto/contract-trade-record-dto'
 import type { ContractTradeListDto } from '~/domain/models/dto/contract-trade-list-dto'
 import type { ContractTradeListFilterDto } from '~/domain/models/dto/contract-trade-list-filter-dto'
+import type { ContractTradeJournalSnapshotDto } from '~/domain/models/dto/contract-trade-journal-snapshot-dto'
 import type { ContractTradeDraftDto } from '~/domain/models/dto/contract-trade-draft-dto'
 import type { ContractTradeDraftPreviewDto } from '~/domain/models/dto/contract-trade-draft-preview-dto'
 import type { ContractTradeFillDto } from '~/domain/models/dto/contract-trade-fill-dto'
@@ -21,8 +22,20 @@ import type { TradeFormField } from '~/domain/models/vo/trade-form-field-vo'
 export class ContractTradeJournalApplication {
   constructor(private readonly contractTradeJournalService: ContractTradeJournalService) {}
 
-  async listTrades(filter: ContractTradeListFilterDto): Promise<ContractTradeListDto> {
-    return this.contractTradeJournalService.listTrades(filter)
+  async loadJournal(signal?: AbortSignal): Promise<ContractTradeJournalSnapshotDto> {
+    return this.contractTradeJournalService.loadJournal(signal)
+  }
+
+  async refineJournal(
+    snapshot: ContractTradeJournalSnapshotDto,
+    filter: ContractTradeListFilterDto,
+    signal?: AbortSignal,
+  ): Promise<ContractTradeJournalSnapshotDto> {
+    return this.contractTradeJournalService.refineJournal(snapshot, filter, signal)
+  }
+
+  listTrades(snapshot: ContractTradeJournalSnapshotDto, filter: ContractTradeListFilterDto): ContractTradeListDto {
+    return this.contractTradeJournalService.listTrades(snapshot, filter)
   }
 
   async getTrade(id: number): Promise<ContractTradeRecordDto> {
@@ -102,12 +115,12 @@ export class ContractTradeJournalApplication {
     return this.contractTradeJournalService.listStatisticsPeriods()
   }
 
-  async getStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatisticsDto> {
-    return this.contractTradeJournalService.getStatistics(period)
+  async getStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatisticsDto> {
+    return this.contractTradeJournalService.getStatistics(period, signal)
   }
 
-  async getLiveComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparisonDto> {
-    return this.contractTradeJournalService.getLiveComparison(tradingStrategyId)
+  async getLiveComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<ContractTradeLiveComparisonDto> {
+    return this.contractTradeJournalService.getLiveComparison(tradingStrategyId, signal)
   }
 
   describeFailure(error: unknown): TradeFailureDto {

@@ -226,8 +226,8 @@ export function buildStatistics(overrides: Partial<Record<keyof ContractTradeSta
   )
 }
 
-export function buildPage(summaries: ContractTradeRecordSummary[]): ContractTradeRecordPage {
-  return new ContractTradeRecordPage(summaries, summaries.length)
+export function buildPage(summaries: ContractTradeRecordSummary[], total: number = summaries.length): ContractTradeRecordPage {
+  return new ContractTradeRecordPage(summaries, total)
 }
 
 export function takerFeeSetting(): TradeJournalSettingDto {

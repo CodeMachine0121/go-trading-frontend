@@ -4,6 +4,7 @@ import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contra
 import type { ContractTradeRecordDto } from '~/domain/models/dto/contract-trade-record-dto'
 import type { ContractTradeListDto } from '~/domain/models/dto/contract-trade-list-dto'
 import type { ContractTradeListFilterDto } from '~/domain/models/dto/contract-trade-list-filter-dto'
+import { ContractTradeJournalSnapshotDto } from '~/domain/models/dto/contract-trade-journal-snapshot-dto'
 import type { ContractTradeDraftDto } from '~/domain/models/dto/contract-trade-draft-dto'
 import type { ContractTradeDraftPreviewDto } from '~/domain/models/dto/contract-trade-draft-preview-dto'
 import type { ContractTradeFillDto } from '~/domain/models/dto/contract-trade-fill-dto'
@@ -49,13 +50,32 @@ export class ContractTradeJournalService {
     private readonly kCandleContractProxy: IKCandleContractProxy,
   ) {}
 
-  async listTrades(filter: ContractTradeListFilterDto): Promise<ContractTradeListDto> {
+  async loadJournal(signal?: AbortSignal): Promise<ContractTradeJournalSnapshotDto> {
+    const query = new ContractTradeListQueryDto(null, null, LIST_LIMIT)
     const [page, statistics] = await Promise.all([
-      this.contractTradeRecordProxy.listTrades(new ContractTradeListQueryDto(null, null, LIST_LIMIT)),
-      this.contractTradeRecordProxy.findStatistics(DEFAULT_TRADE_STATISTICS_PERIOD),
+      this.contractTradeRecordProxy.listTrades(query, signal),
+      this.contractTradeRecordProxy.findStatistics(DEFAULT_TRADE_STATISTICS_PERIOD, signal),
     ])
 
-    return new ContractTradeListDomain(page.records, statistics, filter).toDto()
+    return new ContractTradeJournalSnapshotDto(page.records, page.total, statistics, page.records, query)
+  }
+
+  async refineJournal(
+    snapshot: ContractTradeJournalSnapshotDto,
+    filter: ContractTradeListFilterDto,
+    signal?: AbortSignal,
+  ): Promise<ContractTradeJournalSnapshotDto> {
+    const listDomain = new ContractTradeListDomain(snapshot, filter)
+    const query = listDomain.unfetchedRowsQuery(LIST_LIMIT)
+    if (query === null) {
+      return snapshot
+    }
+
+    return listDomain.toRefinedSnapshot((await this.contractTradeRecordProxy.listTrades(query, signal)).records, query)
+  }
+
+  listTrades(snapshot: ContractTradeJournalSnapshotDto, filter: ContractTradeListFilterDto): ContractTradeListDto {
+    return new ContractTradeListDomain(snapshot, filter).toDto()
   }
 
   async getTrade(id: number): Promise<ContractTradeRecordDto> {
@@ -160,14 +180,14 @@ export class ContractTradeJournalService {
       period => new TradeStatisticsPeriodDomain(period).toOptionDto())
   }
 
-  async getStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatisticsDto> {
+  async getStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatisticsDto> {
     return new ContractTradeStatisticsDomain(
-      await this.contractTradeRecordProxy.findStatistics(period)).toDto()
+      await this.contractTradeRecordProxy.findStatistics(period, signal)).toDto()
   }
 
-  async getLiveComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparisonDto> {
+  async getLiveComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<ContractTradeLiveComparisonDto> {
     return new ContractTradeLiveComparisonDomain(
-      await this.tradingStrategyProxy.findContractTradeComparison(tradingStrategyId)).toDto()
+      await this.tradingStrategyProxy.findContractTradeComparison(tradingStrategyId, signal)).toDto()
   }
 
   describeFailure(error: unknown): TradeFailureDto {
