@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import { createFetchError, type FetchContext } from 'ofetch'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { SpotTradeRecordProxy } from '~/infrastructure/proxy/spot-trade-record-proxy'
 import { TradingStrategyProxy } from '~/infrastructure/proxy/trading-strategy-proxy'
 import { SpotTradeRecordWriteDto } from '~/domain/models/dto/spot-trade-record-write-dto'
@@ -260,7 +261,7 @@ describe('SpotTradeRecordProxy：列表、統計、連結', () => {
     const fetchMock = vi.fn().mockResolvedValue({ trades: [RECORD_WIRE], totalCount: 1 })
     vi.stubGlobal('$fetch', fetchMock)
 
-    const page = await proxy().listTrades(new SpotTradeListQueryDto(200))
+    const page = await proxy().listTrades(new SpotTradeListQueryDto(null, null, null, 200))
 
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ query: { limit: '200' } })
     expect(page.totalCount).toBe(1)
@@ -270,7 +271,7 @@ describe('SpotTradeRecordProxy：列表、統計、連結', () => {
   it('列表沒有交易時是空的', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ trades: null }))
 
-    expect((await proxy().listTrades(new SpotTradeListQueryDto(null))).records).toEqual([])
+    expect((await proxy().listTrades(new SpotTradeListQueryDto())).records).toEqual([])
   })
 
   it('統計依市場兩組讀回', async () => {
@@ -468,5 +469,66 @@ describe('SpotTradeRecordProxy：欄位缺漏時的預設', () => {
     vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(networkFailure))
 
     await expect(proxy().deleteTrade(5)).rejects.not.toBeInstanceOf(TradeRecordNotFoundError)
+  })
+})
+
+function abortAwareFetchMock() {
+  return vi.fn((_url: string, options?: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+    const signal = options?.signal
+    if (signal?.aborted) {
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+      return
+    }
+    signal?.addEventListener('abort', () => {
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+    }, { once: true })
+  }))
+}
+
+describe('SpotTradeRecordProxy：列表篩選', () => {
+  it.each([
+    ['全部留白', new SpotTradeListQueryDto(), {}],
+    ['狀態', new SpotTradeListQueryDto('open'), { status: 'open' }],
+    ['標的', new SpotTradeListQueryDto(null, '2330'), { symbol: '2330' }],
+    ['市場', new SpotTradeListQueryDto(null, null, 'taiwanStock'), { market: 'taiwanStock' }],
+    ['筆數上限', new SpotTradeListQueryDto(null, null, null, 200), { limit: '200' }],
+    ['四項一起', new SpotTradeListQueryDto('closed', 'BTCUSDT', 'crypto', 200),
+      { status: 'closed', symbol: 'BTCUSDT', market: 'crypto', limit: '200' }],
+  ])('%s：只帶有填的篩選', async (_label, queryDto, expectedQuery) => {
+    const fetchMock = vi.fn().mockResolvedValue({ trades: [], totalCount: 0 })
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await proxy().listTrades(queryDto)
+
+    expect(fetchMock.mock.calls[0]?.[1]?.query).toEqual(expectedQuery)
+  })
+})
+
+describe('SpotTradeRecordProxy：中止讀取', () => {
+  it.each([
+    ['列表', (signal: AbortSignal) => proxy().listTrades(new SpotTradeListQueryDto(), signal)],
+    ['統計', (signal: AbortSignal) => proxy().findStatistics('30d', signal)],
+  ])('%s：呼叫端中止進行中的請求時拋出 RequestAbortedError', async (_label, read) => {
+    vi.stubGlobal('$fetch', abortAwareFetchMock())
+    const controller = new AbortController()
+
+    const pending = read(controller.signal).catch((error: unknown) => error)
+    await Promise.resolve()
+    controller.abort()
+
+    expect(await pending).toBeInstanceOf(RequestAbortedError)
+  })
+
+  it.each([
+    ['列表', (signal: AbortSignal) => proxy().listTrades(new SpotTradeListQueryDto(), signal)],
+    ['統計', (signal: AbortSignal) => proxy().findStatistics('30d', signal)],
+  ])('%s：已經中止的訊號不發請求', async (_label, read) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('$fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(read(controller.signal)).rejects.toBeInstanceOf(RequestAbortedError)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

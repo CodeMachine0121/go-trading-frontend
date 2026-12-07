@@ -246,14 +246,14 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
     return this.requestRecord(CONTRACT_TRADE_RECORDS_ENDPOINT, 'POST', body)
   }
 
-  async listTrades(queryDto: ContractTradeListQueryDto): Promise<ContractTradeRecordPage> {
+  async listTrades(queryDto: ContractTradeListQueryDto, signal?: AbortSignal): Promise<ContractTradeRecordPage> {
     const query: Record<string, string> = {
       ...(queryDto.status === null ? {} : { status: queryDto.status }),
       ...(queryDto.symbol === null ? {} : { symbol: queryDto.symbol }),
       ...(queryDto.limit === null ? {} : { limit: String(queryDto.limit) }),
     }
     const pageWire = await this.requestBackend<{ totalCount?: number, trades?: ContractTradeRecordWire[] }>(
-      CONTRACT_TRADE_RECORDS_ENDPOINT, { query })
+      CONTRACT_TRADE_RECORDS_ENDPOINT, { query, signal })
 
     return new ContractTradeRecordPage(
       (pageWire.trades ?? []).map((tradeWire) => {
@@ -338,9 +338,9 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
       `${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/setup-tags`, 'PUT', { setupTagIds: [...setupTagIds] })
   }
 
-  async findStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatistics> {
+  async findStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatistics> {
     const statisticsWire = await this.requestBackend<ContractTradeStatisticsWire>(
-      `${CONTRACT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period } })
+      `${CONTRACT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period }, signal })
 
     return new ContractTradeStatistics(
       (statisticsWire.period || period) as TradeStatisticsPeriod,

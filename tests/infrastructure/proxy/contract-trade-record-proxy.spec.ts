@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import { createFetchError, type FetchContext } from 'ofetch'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { ContractTradeRecordProxy } from '~/infrastructure/proxy/contract-trade-record-proxy'
 import { ContractTradeRecordWriteDto } from '~/domain/models/dto/contract-trade-record-write-dto'
 import { ContractTradeFillWriteDto } from '~/domain/models/dto/contract-trade-fill-write-dto'
@@ -497,5 +498,47 @@ describe('ContractTradeRecordProxy.findJournalLink', () => {
     } as unknown as FetchContext)))
 
     await expect(proxy().findJournalLink('link-412')).rejects.toBeInstanceOf(BackendUnreachableError)
+  })
+})
+
+function abortAwareFetchMock() {
+  return vi.fn((_url: string, options?: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+    const signal = options?.signal
+    if (signal?.aborted) {
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+      return
+    }
+    signal?.addEventListener('abort', () => {
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+    }, { once: true })
+  }))
+}
+
+describe('ContractTradeRecordProxy 中止讀取', () => {
+  it.each([
+    ['列表', (signal: AbortSignal) => proxy().listTrades(new ContractTradeListQueryDto(), signal)],
+    ['統計', (signal: AbortSignal) => proxy().findStatistics('30d', signal)],
+  ])('%s：呼叫端中止進行中的請求時拋出 RequestAbortedError', async (_label, read) => {
+    vi.stubGlobal('$fetch', abortAwareFetchMock())
+    const controller = new AbortController()
+
+    const pending = read(controller.signal).catch((error: unknown) => error)
+    await Promise.resolve()
+    controller.abort()
+
+    expect(await pending).toBeInstanceOf(RequestAbortedError)
+  })
+
+  it.each([
+    ['列表', (signal: AbortSignal) => proxy().listTrades(new ContractTradeListQueryDto(), signal)],
+    ['統計', (signal: AbortSignal) => proxy().findStatistics('30d', signal)],
+  ])('%s：已經中止的訊號不發請求', async (_label, read) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('$fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(read(controller.signal)).rejects.toBeInstanceOf(RequestAbortedError)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

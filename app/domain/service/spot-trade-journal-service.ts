@@ -47,7 +47,7 @@ export class SpotTradeJournalService {
 
   async listTrades(filter: SpotTradeListFilterDto): Promise<SpotTradeListDto> {
     const [page, statistics] = await Promise.all([
-      this.spotTradeRecordProxy.listTrades(new SpotTradeListQueryDto(LIST_LIMIT)),
+      this.spotTradeRecordProxy.listTrades(new SpotTradeListQueryDto(null, null, null, LIST_LIMIT)),
       this.spotTradeRecordProxy.findStatistics(DEFAULT_TRADE_STATISTICS_PERIOD),
     ])
 

@@ -214,10 +214,15 @@ export class SpotTradeRecordProxy extends BackendApiProxy implements ISpotTradeR
     return this.requestRecord(SPOT_TRADE_RECORDS_ENDPOINT, 'POST', body)
   }
 
-  async listTrades(queryDto: SpotTradeListQueryDto): Promise<SpotTradeRecordPage> {
-    const query: Record<string, string> = queryDto.limit === null ? {} : { limit: String(queryDto.limit) }
+  async listTrades(queryDto: SpotTradeListQueryDto, signal?: AbortSignal): Promise<SpotTradeRecordPage> {
+    const query: Record<string, string> = {
+      ...(queryDto.status === null ? {} : { status: queryDto.status }),
+      ...(queryDto.symbol === null ? {} : { symbol: queryDto.symbol }),
+      ...(queryDto.market === null ? {} : { market: queryDto.market }),
+      ...(queryDto.limit === null ? {} : { limit: String(queryDto.limit) }),
+    }
     const pageWire = await this.requestBackend<{ totalCount?: number, trades?: SpotTradeRecordWire[] | null }>(
-      SPOT_TRADE_RECORDS_ENDPOINT, { query })
+      SPOT_TRADE_RECORDS_ENDPOINT, { query, signal })
 
     return new SpotTradeRecordPage((pageWire.trades ?? []).map(tradeWire => this.toRecord(tradeWire)), pageWire.totalCount ?? 0)
   }
@@ -274,9 +279,9 @@ export class SpotTradeRecordProxy extends BackendApiProxy implements ISpotTradeR
     return this.requestRecord(`${SPOT_TRADE_RECORDS_ENDPOINT}/${id}/setup-tags`, 'PUT', { setupTagIds: [...setupTagIds] })
   }
 
-  async findStatistics(period: TradeStatisticsPeriod): Promise<SpotTradeStatistics> {
+  async findStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<SpotTradeStatistics> {
     const statisticsWire = await this.requestBackend<{ period?: string, markets?: SpotTradeMarketStatisticsWire[] | null }>(
-      `${SPOT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period } })
+      `${SPOT_TRADE_RECORDS_ENDPOINT}/statistics`, { query: { period }, signal })
 
     return new SpotTradeStatistics(
       (statisticsWire.period || period) as TradeStatisticsPeriod,

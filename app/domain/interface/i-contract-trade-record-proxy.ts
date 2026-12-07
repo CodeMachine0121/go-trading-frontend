@@ -11,7 +11,7 @@ import type { TradeStatisticsPeriod } from '~/domain/models/vo/trade-statistics-
 
 export interface IContractTradeRecordProxy {
   recordTrade(writeDto: ContractTradeRecordWriteDto): Promise<ContractTradeRecord>
-  listTrades(queryDto: ContractTradeListQueryDto): Promise<ContractTradeRecordPage>
+  listTrades(queryDto: ContractTradeListQueryDto, signal?: AbortSignal): Promise<ContractTradeRecordPage>
   findTrade(id: number): Promise<ContractTradeRecord>
   deleteTrade(id: number): Promise<void>
   addFill(id: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord>
@@ -21,6 +21,6 @@ export interface IContractTradeRecordProxy {
   addNote(id: number, content: string): Promise<ContractTradeRecord>
   writeReview(id: number, reviewWriteDto: TradeReviewWriteDto): Promise<ContractTradeRecord>
   assignSetupTags(id: number, setupTagIds: readonly number[]): Promise<ContractTradeRecord>
-  findStatistics(period: TradeStatisticsPeriod): Promise<ContractTradeStatistics>
+  findStatistics(period: TradeStatisticsPeriod, signal?: AbortSignal): Promise<ContractTradeStatistics>
   findJournalLink(identifier: string): Promise<ContractTradePrefill>
 }

@@ -161,11 +161,11 @@ export class TradingStrategyProxy extends BackendApiProxy implements ITradingStr
     return percentage === undefined || percentage === null ? null : new Decimal(percentage)
   }
 
-  async findContractTradeComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparison> {
+  async findContractTradeComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<ContractTradeLiveComparison> {
     try {
       const comparisonWire = await this.requestBackend<ContractTradeLiveComparisonWire>(
         `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/contract-trade-comparison`,
-        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS },
+        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS, signal },
       )
       const toPerformance = (performanceWire: ContractTradePerformanceWire) => new ContractTradePerformance(
         performanceWire.closedTradeCount,
@@ -194,11 +194,11 @@ export class TradingStrategyProxy extends BackendApiProxy implements ITradingStr
     }
   }
 
-  async findSpotTradeComparison(tradingStrategyId: number): Promise<SpotTradeLiveComparison> {
+  async findSpotTradeComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<SpotTradeLiveComparison> {
     try {
       const comparisonWire = await this.requestBackend<SpotTradeLiveComparisonWire>(
         `${TRADING_STRATEGIES_ENDPOINT}/${tradingStrategyId}/spot-trade-comparison`,
-        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS },
+        { timeoutMs: TRADE_COMPARISON_TIMEOUT_MILLISECONDS, signal },
       )
       const toPerformance = (performanceWire: SpotTradePerformanceWire) => new SpotTradePerformance(
         performanceWire.closedTradeCount,
