@@ -186,40 +186,27 @@ describe('useContractTradeDraft：記一筆', () => {
     expect(draft.rejectedField.value).toBeNull()
   })
 
-  it('後面的成交沒存成功時記得已建立的那一筆', async () => {
-    recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('出場數量超過目前持倉'), new TradeFormFieldVo('exitQuantity')))
-    const draft = draftUnderTest()
-    draft.symbol.value = 'BTCUSDT'
-    draft.fills.value[0]!.priceText = '1'
-    draft.fills.value[0]!.quantityText = '1'
-    draft.addFill('exit')
-    draft.fills.value[1]!.priceText = '1'
-    draft.fills.value[1]!.quantityText = '5'
-
-    await draft.save()
-
-    expect(draft.recordedTradeId.value).toBe(27)
-    expect(draft.fieldError('exitQuantity')?.in('zh-TW')).toContain('已建立 #27')
-    expect(draft.fills.value.map(fill => fill.kind)).toEqual(['exit'])
-  })
-
-  it('對既有交易加到一半失敗時，已存下的那幾筆從表單移掉，再存不會重送', async () => {
-    const existing = buildRecord({ status: 'open' }).toDomain().toDto()
-    recordProxy.addFill.mockResolvedValueOnce(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValueOnce(new TradeRejectedError(new UntranslatedTextVo('出場數量超過目前持倉'), new TradeFormFieldVo('exitQuantity')))
+  it.each([
+    ['新增', null, 'recordTrade'],
+    ['加在既有交易', buildRecord({ status: 'open' }).toDomain().toDto(), 'addFills'],
+  ] as const)('%s時後端整批拒絕：表單上每一筆都留著，原話寫在對應欄位旁', async (_name, existing, proxyMethod) => {
+    recordProxy[proxyMethod].mockRejectedValue(
+      new TradeRejectedError(new UntranslatedTextVo('出場數量超過目前持倉'), new TradeFormFieldVo('exitQuantity')))
     const draft = draftUnderTest(existing)
+    draft.symbol.value = 'BTCUSDT'
     draft.fills.value[0]!.priceText = '98000'
     draft.fills.value[0]!.quantityText = '0.01'
     draft.addFill('exit')
     draft.fills.value[1]!.priceText = '99000'
     draft.fills.value[1]!.quantityText = '5'
 
-    await draft.save()
+    const saved = await draft.save()
 
-    expect(draft.fieldError('exitQuantity')?.in('zh-TW')).toContain('前 1 筆已存下')
-    expect(draft.fills.value).toHaveLength(1)
-    expect(draft.fills.value[0]).toMatchObject({ kind: 'exit', quantityText: '5' })
+    expect(saved).toBeNull()
+    expect(draft.fieldError('exitQuantity')?.in('zh-TW')).toBe('出場數量超過目前持倉')
+    expect(draft.fills.value.map(fill => [fill.kind, fill.quantityText])).toEqual([['entry', '0.01'], ['exit', '5']])
+    expect(recordProxy[proxyMethod]).toHaveBeenCalledTimes(1)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
   })
 
   it('儲存中再按一次不會送兩次', async () => {
@@ -361,7 +348,7 @@ describe('useContractTradeDraft：對既有交易加成交', () => {
   it('連結帶出的是加一筆進場成交，不改既有交易的其他欄位', async () => {
     const existing = buildRecord({ status: 'open' }).toDomain().toDto()
     recordProxy.findJournalLink.mockResolvedValue(prefill({ mode: 'addEntryFill', targetTradeId: 27 }))
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
+    recordProxy.addFills.mockResolvedValue(buildRecord({ status: 'open' }))
     const draft = draftUnderTest(existing)
 
     await draft.applyJournalLink('link-412')
@@ -369,7 +356,7 @@ describe('useContractTradeDraft：對既有交易加成交', () => {
 
     expect(draft.symbol.value).toBe('')
     expect(draft.fills.value[0]).toMatchObject({ priceText: '97850', quantityText: '0.051' })
-    expect(recordProxy.addFill).toHaveBeenCalledWith(27, expect.objectContaining({ kind: 'entry' }))
+    expect(recordProxy.addFills).toHaveBeenCalledWith(27, [expect.objectContaining({ kind: 'entry' })])
     expect(recordProxy.recordTrade).not.toHaveBeenCalled()
   })
 
@@ -385,7 +372,7 @@ describe('useContractTradeDraft：對既有交易加成交', () => {
 
   it('用保證金加倉時以那筆交易的槓桿換算，數量欄寫出它的單位', async () => {
     const existing = buildRecord({ status: 'open', leverage: new Decimal('5') }).toDomain().toDto()
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
+    recordProxy.addFills.mockResolvedValue(buildRecord({ status: 'open' }))
     const draft = draftUnderTest(existing)
     draft.fills.value[0]!.priceText = '100'
     draft.fills.value[0]!.quantityText = '20'
@@ -394,6 +381,6 @@ describe('useContractTradeDraft：對既有交易加成交', () => {
     await draft.save()
 
     expect(draft.preview.value.quantityLabel.in('zh-TW')).toBe('數量（BTC）')
-    expect(recordProxy.addFill).toHaveBeenCalledWith(27, expect.objectContaining({ quantity: new Decimal('1') }))
+    expect(recordProxy.addFills).toHaveBeenCalledWith(27, [expect.objectContaining({ quantity: new Decimal('1') })])
   })
 })

@@ -7,5 +7,13 @@ import type { LiveKCandleUpdate } from '~/domain/models/entities/live-k-candle-u
  * 一個函式就是完整的契約，呼叫端也不可能拿著它卻不知道怎麼收尾。
  */
 export interface ILiveKCandleProxy {
-  followKCandles(symbol: string, onUpdate: (update: LiveKCandleUpdate) => void): () => void
+  /**
+   * @param onResume 每一次因為分頁在背景而暫停、之後接回來時叫一次，帶著暫停是從何時開始的。
+   *   暫停期間收不到任何更新，要不要補上那一段由呼叫端判斷。
+   */
+  followKCandles(
+    symbol: string,
+    onUpdate: (update: LiveKCandleUpdate) => void,
+    onResume?: (pausedSince: Date) => void,
+  ): () => void
 }

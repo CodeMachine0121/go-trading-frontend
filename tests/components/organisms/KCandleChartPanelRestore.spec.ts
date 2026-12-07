@@ -329,10 +329,14 @@ describe('收起來的那幾筆下次仍然收著', () => {
     expect(visibilityLabelOf(wrapper, 1)).toBe('在圖上收起來')
   })
 
-  it('收著的那一筆照樣算——拿回它時要的是一條現在的線，不是等一次計算', async () => {
-    const { calculateIndicator } = await mountPanel({
+  it('收著的那一筆先不算——看不到的線算了也是白算；拿回它時才算', async () => {
+    const { wrapper, calculateIndicator } = await mountPanel({
       remembered: [rememberedOf(7, { 期數: 60 }, false)],
     })
+
+    expect(calculateIndicator).not.toHaveBeenCalled()
+
+    await toggleVisibility(wrapper, 1)
 
     expect(usedLookbackCountsOf(calculateIndicator)).toEqual([[60]])
   })

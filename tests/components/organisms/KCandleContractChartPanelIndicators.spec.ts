@@ -20,7 +20,7 @@ import type { ContractTradingSymbol } from '~/domain/models/entities/contract-tr
 import { IndicatorCalculation } from '~/domain/models/entities/indicator-calculation'
 import { IndicatorValueVo } from '~/domain/models/vo/indicator-value-vo'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../../fixtures/k-candle-contract-series'
 import { RememberedAppliedIndicatorVo } from '~/domain/models/vo/remembered-applied-indicator-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { IndicatorScriptFailedError } from '~/domain/errors/indicator-script-failed-error'
@@ -112,7 +112,7 @@ async function mountPanel(overrides: {
   const recalculateIndicator = overrides.recalculateIndicator
     ?? vi.fn().mockResolvedValue(seriesCalculation(['高斯濾波線']))
   const findKCandleContractSeries = vi.fn().mockImplementation(async ({ aggregationIntervalChoice }) =>
-    new KCandleContractSeriesVo([buildKCandleContract(LATEST_OPEN_TIME)],
+    kCandleContractSeriesOf([buildKCandleContract(LATEST_OPEN_TIME)],
       aggregationIntervalOf(aggregationIntervalChoice.declaredInterval === '4h' ? '4h' : '15m')))
 
   const wrapper = mount(KCandleContractChartPanel, {
@@ -285,12 +285,12 @@ describe('合約圖表畫出指標', () => {
     expect(sentRequest(vi.mocked(calculateIndicator), calls.length - 1).aggregationInterval.value).toBe('4h')
   })
 
-  it('追蹤名單上的合約標的一根走完時在背景重算一次', async () => {
+  it('追蹤名單上的合約標的，圖上一根（十五分鐘）走完時在背景重算一次', async () => {
     const { wrapper, calculateIndicator, recalculateIndicator, feed } = await mountPanel()
     await applyStrategyScript(wrapper, 116)
     const calculationsBefore = vi.mocked(calculateIndicator).mock.calls.length
 
-    feed.reportClosed('2026-09-23T12:00:00.000Z')
+    feed.reportClosed('2026-09-23T11:59:00.000Z')
     await flushPromises()
 
     expect(recalculateIndicator).toHaveBeenCalledTimes(1)
@@ -304,7 +304,7 @@ describe('合約圖表畫出指標', () => {
     })
     await applyStrategyScript(wrapper, 116)
 
-    feed.reportClosed('2026-09-23T12:00:00.000Z')
+    feed.reportClosed('2026-09-23T11:59:00.000Z')
     await flushPromises()
 
     expect(recalculateIndicator).not.toHaveBeenCalled()

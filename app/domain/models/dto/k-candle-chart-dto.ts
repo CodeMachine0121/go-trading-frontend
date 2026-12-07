@@ -37,6 +37,14 @@ export class KCandleChartDto {
      * 有休市的市場，一段剛好落在休市裡也會是空的——所以空一次不算到底，空得夠久才算。
      */
     public readonly emptyEarlierSpanMilliseconds: number = 0,
+    /**
+     * 這一批是由哪一批取回來的圖**只在尾巴長出來**的：前面每一根都還是那一批裡的同一個物件，
+     * 只有最後一根換了、或多接了一根。圖靠它不必逐根比對就知道只要更新尾巴。
+     *
+     * 取回來的那一批本身、以及任何一根不在尾巴上的改動之後，都是 null。
+     * 它指向的永遠是取回來的那一批（那一批自己的這一欄是 null），所以不會一路串下去。
+     */
+    public readonly liveBase: KCandleChartDto | null = null,
   ) {}
 
   /**

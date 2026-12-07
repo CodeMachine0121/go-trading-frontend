@@ -226,8 +226,8 @@ export function buildStatistics(overrides: Partial<Record<keyof ContractTradeSta
   )
 }
 
-export function buildPage(summaries: ContractTradeRecordSummary[]): ContractTradeRecordPage {
-  return new ContractTradeRecordPage(summaries, summaries.length)
+export function buildPage(summaries: ContractTradeRecordSummary[], total: number = summaries.length): ContractTradeRecordPage {
+  return new ContractTradeRecordPage(summaries, total)
 }
 
 export function takerFeeSetting(): TradeJournalSettingDto {
@@ -249,6 +249,7 @@ export function contractTradeRecordProxyMock(): { [Method in keyof IContractTrad
     findTrade: vi.fn(),
     deleteTrade: vi.fn(),
     addFill: vi.fn(),
+    addFills: vi.fn(),
     amendFill: vi.fn(),
     removeFill: vi.fn(),
     amendPlan: vi.fn(),

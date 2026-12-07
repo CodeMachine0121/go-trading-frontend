@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import SpotTradeListPanel from '~/components/organisms/SpotTradeListPanel.vue'
 import { SpotTradeListDomain } from '~/domain/models/domains/spot-trade-list-domain'
 import { SpotTradeListFilterDto } from '~/domain/models/dto/spot-trade-list-filter-dto'
+import { SpotTradeJournalSnapshotDto } from '~/domain/models/dto/spot-trade-journal-snapshot-dto'
+import { SpotTradeListQueryDto } from '~/domain/models/dto/spot-trade-list-query-dto'
 import { measured } from '../../fixtures/contract-trade-journal'
 import { buildSpotRecord, closedSpotOutcome, spotStatistics } from '../../fixtures/spot-trade-journal'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
@@ -14,7 +16,10 @@ function listOf(records = [
   buildSpotRecord(),
   buildSpotRecord({ id: 6, symbol: 'BTCUSDT', market: 'crypto', status: 'open', closedAt: null, outcome: closedSpotOutcome({ floatingProfit: measured('12.5'), averageSellPrice: null }) }),
 ]) {
-  return new SpotTradeListDomain(records, spotStatistics(), new SpotTradeListFilterDto()).toDto()
+  const snapshot = new SpotTradeJournalSnapshotDto(
+    records, records.length, spotStatistics(), records, new SpotTradeListQueryDto(null, null, null, 200))
+
+  return new SpotTradeListDomain(snapshot, new SpotTradeListFilterDto()).toDto()
 }
 
 function mountPanel(props: Record<string, unknown> = {}) {

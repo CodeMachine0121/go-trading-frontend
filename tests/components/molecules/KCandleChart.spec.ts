@@ -63,6 +63,7 @@ const chartLibrary = vi.hoisted(() => {
   const lineSeries = {
     setData: vi.fn(recordBars),
     update: vi.fn(),
+    applyOptions: vi.fn(),
     kind: 'Line',
     createPriceLine: vi.fn((options: unknown) => ({ options })),
     removePriceLine: vi.fn(),
@@ -1074,5 +1075,156 @@ describe('KCandleChart：換一批時挑最不會讓畫面動的畫法', () => {
     await wrapper.setProps(props)
 
     expect(chartLibrary.timeScale.setVisibleLogicalRange).not.toHaveBeenCalled()
+  })
+})
+
+describe('KCandleChart 跟著即時更新時不做白工', () => {
+  const NINE_FIFTY_FIVE = kCandleDto('2026-09-02T09:55:00.000Z', '105', UP_TREND)
+
+  function liveChartOf(kCandles: KCandleDto[], liveBase: KCandleChartDto | null): KCandleChartDto {
+    return new KCandleChartDto(
+      'BTCUSDT', new AggregationIntervalVo('5m', new LocalizedTextVo('五分鐘', '5 minutes'), 5),
+      VISIBLE_START_TIME, VISIBLE_END_TIME, kCandles, DEFAULT_AGGREGATION_INTERVAL_CHOICE,
+      null, false, 0, liveBase)
+  }
+
+  it('顏色讀一次就記著：之後每一則即時更新都不再解析樣式，外觀換了才重讀', async () => {
+    const readStyle = vi.fn(() => ({ getPropertyValue: (tokenName: string) => tokenName, fontSize: '12px' }))
+    vi.stubGlobal('getComputedStyle', readStyle)
+    const loaded = liveChartOf([A_CANDLE, ANOTHER_CANDLE], null)
+    const wrapper = await mountChart(loaded, 'candlestick', 'UTC', [levelIndicator()])
+    readStyle.mockClear()
+
+    for (const close of ['121', '122', '123', '124', '125', '126', '127', '128', '129', '130']) {
+      await wrapper.setProps({ chart: liveChartOf(
+        [A_CANDLE, kCandleDto('2026-09-02T10:05:00.000Z', close, UP_TREND)], loaded) })
+    }
+
+    expect(chartLibrary.candlestickSeries.update).toHaveBeenCalledTimes(10)
+    expect(readStyle).not.toHaveBeenCalled()
+
+    document.documentElement.dataset.theme = 'light'
+    await flushPromises()
+
+    expect(readStyle).toHaveBeenCalled()
+    delete document.documentElement.dataset.theme
+  })
+
+  it('由同一批只在尾巴長出來的：直接更新尾巴，不逐根比對前面那幾根', async () => {
+    const loaded = liveChartOf([NINE_FIFTY_FIVE, A_CANDLE, ANOTHER_CANDLE], null)
+    const wrapper = await mountChart(loaded)
+    const growing = liveChartOf([NINE_FIFTY_FIVE, A_CANDLE, kCandleDto('2026-09-02T10:05:00.000Z', '121', UP_TREND)], loaded)
+    await wrapper.setProps({ chart: growing })
+    chartLibrary.candlestickSeries.setData.mockClear()
+    chartLibrary.candlestickSeries.update.mockClear()
+    const drawsLike = vi.spyOn(KCandleDto.prototype, 'drawsLike')
+
+    await wrapper.setProps({ chart: liveChartOf(
+      [NINE_FIFTY_FIVE, A_CANDLE, kCandleDto('2026-09-02T10:05:00.000Z', '122', UP_TREND), A_THIRD_CANDLE], loaded) })
+
+    expect(chartLibrary.candlestickSeries.setData).not.toHaveBeenCalled()
+    expect(chartLibrary.candlestickSeries.update.mock.calls.map(call => call[0].time))
+      .toEqual([1788343500, 1788343800])
+    expect(drawsLike).not.toHaveBeenCalled()
+  })
+
+  it('說不出由哪一批長出來時，前面幾根一模一樣也照樣只更新尾巴', async () => {
+    const wrapper = await mountChart(liveChartOf([NINE_FIFTY_FIVE, A_CANDLE, ANOTHER_CANDLE], null))
+    chartLibrary.candlestickSeries.setData.mockClear()
+
+    await wrapper.setProps({ chart: liveChartOf(
+      [NINE_FIFTY_FIVE, A_CANDLE, kCandleDto('2026-09-02T10:05:00.000Z', '121', UP_TREND)], null) })
+
+    expect(chartLibrary.candlestickSeries.setData).not.toHaveBeenCalled()
+    expect(chartLibrary.candlestickSeries.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('同一批被重新跟了一次、兩次各自長出來的那一根內容不同：整批重畫', async () => {
+    // 兩批都說是由同一批長出來的，但尾巴前那一根不是同一個物件——不能只更新尾巴。
+    const loaded = liveChartOf([NINE_FIFTY_FIVE], null)
+    const wrapper = await mountChart(liveChartOf([NINE_FIFTY_FIVE, A_CANDLE, ANOTHER_CANDLE], loaded))
+    chartLibrary.candlestickSeries.setData.mockClear()
+
+    await wrapper.setProps({ chart: liveChartOf(
+      [NINE_FIFTY_FIVE, kCandleDto('2026-09-02T10:00:00.000Z', '101', UP_TREND), ANOTHER_CANDLE], loaded) })
+
+    expect(chartLibrary.candlestickSeries.setData).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('KCandleChart 只重畫變了的指標線', () => {
+  function closingLine(appliedIndicatorId: number, colorToken: string, values: number[]): ChartIndicatorDto {
+    return new ChartIndicatorDto(appliedIndicatorId, '收盤線', [], [
+      new IndicatorSeriesDto('7:收盤', '收盤', colorToken, values.map((value, index) =>
+        new IndicatorPointDto(new Date(Date.parse('2026-09-02T10:00:00.000Z') + index * 300_000), value))),
+    ])
+  }
+
+  /** 每一條曲線各給一個替身，才分得出動到的是哪一條。 */
+  function separateLineSeries() {
+    const created: { setData: ReturnType<typeof vi.fn>, applyOptions: ReturnType<typeof vi.fn> }[] = []
+    chartLibrary.chartApi.addSeries.mockImplementation((definition: string) => {
+      if (definition === 'LineSeries') {
+        const lineSeries = { setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() }
+        created.push(lineSeries)
+
+        return lineSeries
+      }
+
+      return definition === 'HistogramSeries' ? chartLibrary.histogramSeries : chartLibrary.candlestickSeries
+    })
+
+    return created
+  }
+
+  it('同一支策略腳本套用兩次：只有點換了的那一條重交資料，換色的就地換色，移除的只收那一條', async () => {
+    const created = separateLineSeries()
+    const first = closingLine(7, '--color-chart-line-1', [110, 120])
+    const second = closingLine(8, '--color-chart-line-2', [111, 121])
+    const wrapper = await mountChart(chartDto([A_CANDLE]), 'candlestick', 'UTC', [first, second])
+    const [firstSeries, secondSeries] = created
+    expect(created).toHaveLength(2)
+    firstSeries!.setData.mockClear()
+    secondSeries!.setData.mockClear()
+    chartLibrary.chartApi.addSeries.mockClear()
+
+    // 第二支重算了；第一支只是被配色重組了一次（點還是同一串）。
+    await wrapper.setProps({ indicators: [
+      first.withLineColor('7:收盤', '--color-chart-line-1'), closingLine(8, '--color-chart-line-2', [112, 122])] })
+
+    expect(firstSeries!.setData).not.toHaveBeenCalled()
+    expect(secondSeries!.setData).toHaveBeenCalledTimes(1)
+
+    await wrapper.setProps({ indicators: [first.withLineColor('7:收盤', '--color-chart-line-3'), second] })
+
+    expect(firstSeries!.applyOptions).toHaveBeenCalledWith({ color: '--color-chart-line-3' })
+    expect(firstSeries!.setData).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ indicators: [first] })
+
+    expect(chartLibrary.chartApi.removeSeries).toHaveBeenCalledTimes(1)
+    expect(chartLibrary.chartApi.removeSeries).toHaveBeenCalledWith(secondSeries)
+    expect(chartLibrary.chartApi.addSeries).not.toHaveBeenCalled()
+  })
+
+  it('外觀換了：每一條曲線都重新上色、重交資料', async () => {
+    const created = separateLineSeries()
+    await mountChart(chartDto([A_CANDLE]), 'candlestick', 'UTC', [
+      closingLine(7, '--color-chart-line-1', [110, 120]), closingLine(8, '--color-chart-line-2', [111, 121])])
+    // 先前幾則掛著的圖在外觀換了時也會重建自己的序列；只看這張圖的那兩條。
+    const indicatorSeries = [...created]
+    expect(indicatorSeries).toHaveLength(2)
+    for (const lineSeries of indicatorSeries) {
+      lineSeries.setData.mockClear()
+    }
+
+    document.documentElement.dataset.theme = 'light'
+    await flushPromises()
+
+    for (const lineSeries of indicatorSeries) {
+      expect(lineSeries.setData).toHaveBeenCalledTimes(1)
+      expect(lineSeries.applyOptions).toHaveBeenCalledTimes(1)
+    }
+    delete document.documentElement.dataset.theme
   })
 })

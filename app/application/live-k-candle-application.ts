@@ -13,8 +13,9 @@ export class LiveKCandleApplication {
     symbol: string,
     chart: KCandleChartDto,
     onReport: (report: LiveKCandleReportDto) => void,
+    onCatchUpNeeded?: () => void,
   ): LiveKCandleFollowingDto {
-    return this.liveKCandleService.followKCandles(symbol, chart, onReport)
+    return this.liveKCandleService.followKCandles(symbol, chart, onReport, onCatchUpNeeded)
   }
 
   /**

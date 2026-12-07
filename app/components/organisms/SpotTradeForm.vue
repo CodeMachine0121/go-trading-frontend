@@ -257,17 +257,15 @@ const tradingStrategyValue = computed({
     >
       {{ localize(draft.rejectionMessage.value) }}
       <template
-        v-if="draft.conflictingTradeId.value !== null || draft.recordedTradeId.value !== null"
+        v-if="draft.conflictingTradeId.value !== null"
         #action
       >
         <AppButton
           variant="ghost"
-          :to="`/spot-trade-journal/${draft.conflictingTradeId.value ?? draft.recordedTradeId.value}${draft.conflictingTradeId.value !== null ? '?addFill=buy' : ''}`"
+          :to="`/spot-trade-journal/${draft.conflictingTradeId.value}?addFill=buy`"
           data-testid="form-rejection-go"
         >
-          {{ draft.conflictingTradeId.value !== null
-            ? t('tradeJournal.spotForm.goToTradeAddBuy', { id: draft.conflictingTradeId.value })
-            : t('tradeJournal.spotForm.goToTrade', { id: draft.recordedTradeId.value ?? '' }) }}
+          {{ t('tradeJournal.spotForm.goToTradeAddBuy', { id: draft.conflictingTradeId.value }) }}
         </AppButton>
       </template>
     </AppAlert>

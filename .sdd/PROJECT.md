@@ -54,6 +54,10 @@
   - 組裝根（`app/plugins/dependencies.ts`）對同一個後端資源只建立**單一 Proxy 實例**，確保 `InFlightRequestSharing` 跨 composable / 元件真正去重。
   - `BackendApiProxy` 統一支援 `AbortSignal` 與預設 30 秒請求超時（重型端點如指標計算、回補、機器人立即運算、交易比對依後端上限放寬），並明確區分呼叫端主動中止（`RequestAbortedError`，由畫面靜默忽略）與請求逾時（`BackendRequestTimeoutError`，呈現具名可重試訊息）。
   - 參考資料端點（`/trading-symbols`、`/contract-trading-symbols` 60 秒；`/strategy-scripts` 30 秒）在 Proxy 層維護短 TTL 快取與在途共享（含 generation 防過期寫入），並於對應寫入、跨資源變更及登出／帳號切換時立即失效。
+- **Live SSE & Chart Hot Path:**
+  - `LiveKCandleProxy` owns the live stream's lifecycle: exponential reconnect backoff (3 s → 30 s, ±20 % jitter, reset only by a received frame including the backend's `: ping` keep-alive), a 30 s grace before pausing in a hidden tab, and an `onResume` signal so the domain can decide whether a missed chart bar needs a non-repositioning catch-up fetch. Browser APIs (`fetch`, `document.visibilityState`) stay in the proxy.
+  - Live tail updates are O(1): `LiveKCandleChartDomain` recomputes only the affected bucket and keeps earlier `KCandleDto`s identical (`===`); `KCandleChartDto.liveBase` lets the canvas skip prefix comparison. Chart state that is always replaced whole lives in `shallowRef`.
+  - Indicators recalculate once per closed **chart** bar (the live source is one minute), and hidden indicators wait until shown.
 
 ---
 

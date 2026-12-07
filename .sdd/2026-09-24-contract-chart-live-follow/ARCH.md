@@ -101,3 +101,18 @@ flowchart TD
 
 - `LiveKCandleProxy` 建構子簽章改變：現貨的組裝與測試同步改成傳 `/k-candles/live`。
 - Open decisions: 無。
+
+---
+
+## Amendment 2026-12-07 — contract chart hot path
+
+- `KCandleContractChartPanel.vue` holds `chart`, `drawnRange` and `latestLiveReport` in `shallowRef`, and
+  ignores the chart carried by a status-only report (`if (!report.isTrading) return`), like the spot panel.
+- The live-edge indicator recalculation fires once per closed **chart** bar (see
+  `2026-09-04-indicator-follows-the-live-edge`, amended), and a return from a background tab that missed a
+  bar re-runs the current viewport without repositioning.
+- `KCandleContractProxy.findKCandleContractSeries` builds the trade-price `KCandle` of each bar directly
+  and reads mark / index / premium-index closes from the last bar only (`KCandleContractSeriesVo` now
+  carries `kCandles` and `latestContractPrices`). The chart only ever drew the trade price and only showed
+  the latest bar's three closes, so nothing visible changes; parsing drops from about 20 to 8 `Decimal`s
+  per bar. The contract table page (`findKCandleContractsInRange`) still reads whole contract bars.

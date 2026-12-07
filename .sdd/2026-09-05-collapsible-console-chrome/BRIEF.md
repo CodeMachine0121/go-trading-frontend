@@ -27,7 +27,12 @@ K 線圖表這一頁是**為了看圖而存在的**，但畫面上永遠有兩�
 **每一支已套用的指標各有一顆眼睛**
 
 - 按一下把**那條線**從圖上收起來，那一列留在清單上並暗下來；再按一下線回到圖上。
-- 收起來的那一筆**仍然跟著重算**——拿回它時要的是一條現在的線，不是等一次計算。
+- ~~收起來的那一筆**仍然跟著重算**——拿回它時要的是一條現在的線，不是等一次計算。~~
+  **Superseded 2026-12-07 (decision S5-D2, `.sdd/2026-12-07-live-k-candle-sse-performance/`):** a hidden
+  indicator is **not** recalculated while hidden. Hiding it mid-calculation cancels that calculation.
+  When it is shown again, it is recalculated at once if anything it depends on changed while it was hidden
+  (symbol, range, interval, live edge, its own values); otherwise its line comes back instantly with no
+  request. It keeps reserving its line colour throughout, so it returns in the same colour.
 - 收起來的那一筆**仍然佔著自己的線色**：拿回來時是同一條線，不是換了顏色的另一條。
 - 它與**移除**是兩件事，兩顆按鈕各自存在：移除的人不要它了，收起來的人只是要先看清楚蠟燭。
 - **收起來與否要留存**：關掉分頁、明天再打開，收著的那幾筆仍然收著。

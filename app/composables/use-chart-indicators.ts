@@ -41,8 +41,30 @@ export function useChartIndicators(
   /** 已套用的那幾筆，依加入的順序。順序決定沒挑過顏色時誰先拿到哪個顏色。 */
   const appliedIndicators = ref<AppliedIndicatorDto[]>([])
   /** 算成功的那幾筆該畫的線。失敗與計算中的不在裡面——圖上就不會有它們。 */
-  const chartIndicators = ref<ChartIndicatorDto[]>([])
+  const chartIndicators = shallowRef<ChartIndicatorDto[]>([])
   const calculatingIds = ref<number[]>([])
+  /**
+   * 收起來的那幾筆裡，答案已經過時的。
+   *
+   * 收起來的不重算——看不到的線算了也是白算，還佔著同時能算的名額。
+   * 但它們的線還留在 `chartIndicators` 裡（顏色要繼續佔著、清單那一列要繼續畫色塊），
+   * 所以要記著哪幾條是舊的：打開時先重算，舊的那一條不畫出來。
+   */
+  const staleHiddenIds = shallowRef<ReadonlySet<number>>(new Set())
+
+  function markStale(appliedIndicatorId: number) {
+    if (!staleHiddenIds.value.has(appliedIndicatorId)) {
+      staleHiddenIds.value = new Set(staleHiddenIds.value).add(appliedIndicatorId)
+    }
+  }
+
+  function forgetStale(appliedIndicatorId: number) {
+    if (staleHiddenIds.value.has(appliedIndicatorId)) {
+      const remaining = new Set(staleHiddenIds.value)
+      remaining.delete(appliedIndicatorId)
+      staleHiddenIds.value = remaining
+    }
+  }
   /** 每一筆各自的失敗說明。一筆失敗只標在它自己旁邊，其他筆照常畫。 */
   const failureMessages = ref<Map<number, LocalizedTextVo>>(new Map())
   /**
@@ -188,16 +210,22 @@ export function useChartIndicators(
    * 與 `chartIndicators` 分開，因為它們回答的是兩個問題：那個是「算出了什麼」，
    * 這個是「現在看得到什麼」。避開顏色、判斷誰畫過哪條線一律問前者——
    * 收起來的那一支仍然佔著它的顏色，否則再打開時線會換一個顏色回來。
+   *
+   * 收起來時過時了的那一支，剛打開、新的答案還沒回來之前也不畫：
+   * 舊的那一條講的是另一段行情。
    */
   const visibleChartIndicators = computed(() => chartIndicators.value.filter(
-    indicator => appliedIndicators.value.some(
-      applied => applied.id === indicator.appliedIndicatorId && applied.shownOnChart)))
+    indicator => !staleHiddenIds.value.has(indicator.appliedIndicatorId)
+      && appliedIndicators.value.some(
+        applied => applied.id === indicator.appliedIndicatorId && applied.shownOnChart)))
 
   /**
-   * 收起這一筆的線，或把它拿回來。
-   *
-   * **不重算**——算出來的值一個字都不會變。**要記住**——收起來與否是這一筆的一部分，
+   * 收起這一筆的線，或把它拿回來。**要記住**——收起來與否是這一筆的一部分，
    * 與「他把那幾格調成什麼」同一份留存、同一個寫入點。
+   *
+   * 收起來時，還在算的那一次直接收掉（名額讓給看得到的），並記下它的答案過時了。
+   * 拿回來時，答案沒過時就**不重算**——算出來的值一個字都不會變；過時了（或從來沒畫出來過）
+   * 就立刻重算一次。
    */
   function toggleAppliedIndicatorVisibility(appliedIndicatorId: number) {
     appliedIndicators.value = appliedIndicators.value.map(
@@ -205,6 +233,28 @@ export function useChartIndicators(
         ? applied.withShownOnChart(!applied.shownOnChart)
         : applied))
     rememberAppliedIndicators()
+
+    const toggled = appliedIndicators.value.find(applied => applied.id === appliedIndicatorId)
+    if (toggled === undefined) {
+      return
+    }
+
+    if (!toggled.shownOnChart) {
+      if (calculationControllers.has(appliedIndicatorId)) {
+        abortCalculation(appliedIndicatorId)
+        // 往前推一號：在飛的那一次就算回來了也認不得自己。
+        nextRequestNumber(appliedIndicatorId)
+        markStale(appliedIndicatorId)
+      }
+
+      return
+    }
+
+    const neverDrawn = !failureMessages.value.has(appliedIndicatorId)
+      && !chartIndicators.value.some(indicator => indicator.appliedIndicatorId === appliedIndicatorId)
+    if (staleHiddenIds.value.has(appliedIndicatorId) || neverDrawn) {
+      void calculateOne(toggled)
+    }
   }
 
   /** 還沒上圖那一筆的那幾格。同一個問法，只是問的是還沒上圖的那一筆。 */
@@ -269,7 +319,7 @@ export function useChartIndicators(
       return
     }
 
-    await Promise.all(restored.map(appliedIndicator => calculateOne(appliedIndicator)))
+    await calculateShown(restored)
   }
 
   /**
@@ -359,6 +409,11 @@ export function useChartIndicators(
     // **值用不了的那一次走不到這裡**（上面已經回頭），於是留存的仍是上一個能用的值。
     lastUsableAppliedIndicators.set(appliedIndicatorId, changed)
     rememberAppliedIndicators()
+    // 收起來的等打開時再算：看不到的線換了值也看不到。
+    if (!changed.shownOnChart) {
+      markStale(appliedIndicatorId)
+      return
+    }
     await calculateOne(changed)
   }
 
@@ -403,6 +458,7 @@ export function useChartIndicators(
     chartIndicators.value = chartIndicators.value.filter(
       indicator => indicator.appliedIndicatorId !== appliedIndicatorId)
     forgetFailure(appliedIndicatorId)
+    forgetStale(appliedIndicatorId)
     parameterMessages.value = withMessage(parameterMessages.value, appliedIndicatorId, null)
     lastUsableAppliedIndicators.delete(appliedIndicatorId)
     // 不寫的話它明天會回來，而使用者明明已經把它拿下來了。
@@ -482,8 +538,8 @@ export function useChartIndicators(
   }
 
   /**
-   * 一根走完了：指標可用的資料真的多了一根，所以要重算——**不等停手**。
-   * 五分鐘才發生一次，節流它只會讓畫面慢半拍。
+   * 圖上一根走完了：指標可用的資料真的多了一根，所以要重算——**不等停手**。
+   * 一根才發生一次，節流它只會讓畫面慢半拍。
    */
   async function recalculateAfterKCandleClosed(chart: KCandleChartDto) {
     const range = current.value?.range
@@ -506,8 +562,19 @@ export function useChartIndicators(
    * 所以它不讓頂端那條「正在等」的進度條亮起來。拖動圖表之後的重算不算：那是使用者的手。
    */
   async function recalculateEveryApplied(followingLiveEdge = false) {
-    await Promise.all(appliedIndicators.value.map(
-      appliedIndicator => calculateOne(appliedIndicator, followingLiveEdge)))
+    await calculateShown(appliedIndicators.value, followingLiveEdge)
+  }
+
+  /** 只算看得到的那幾筆；收起來的記下過時了，打開時再算。 */
+  async function calculateShown(
+    candidates: readonly AppliedIndicatorDto[], followingLiveEdge = false,
+  ) {
+    for (const hidden of candidates.filter(appliedIndicator => !appliedIndicator.shownOnChart)) {
+      markStale(hidden.id)
+    }
+    await Promise.all(candidates
+      .filter(appliedIndicator => appliedIndicator.shownOnChart)
+      .map(appliedIndicator => calculateOne(appliedIndicator, followingLiveEdge)))
   }
 
   /**
@@ -520,6 +587,7 @@ export function useChartIndicators(
   function clearLines() {
     abortAllCalculations()
     chartIndicators.value = []
+    staleHiddenIds.value = new Set()
   }
 
   /** 元件收掉時把還在等的那次也收掉，免得對一個已經不存在的畫面重算。 */
@@ -599,6 +667,7 @@ export function useChartIndicators(
       chartIndicators.value = chartIndicatorApplication.arrangeChartLineColors(
         appliedIndicators.value.flatMap(applied => replaced.filter(
           indicator => indicator.appliedIndicatorId === applied.id)))
+      forgetStale(appliedIndicator.id)
     }
     catch (error: unknown) {
       if (

@@ -15,6 +15,6 @@ export interface ITradingStrategyProxy {
   createTradingStrategy(writeDomain: TradingStrategyWriteDomain): Promise<TradingStrategy>
   updateTradingStrategy(writeDomain: TradingStrategyWriteDomain): Promise<TradingStrategy>
   deleteTradingStrategy(id: number): Promise<void>
-  findContractTradeComparison(tradingStrategyId: number): Promise<ContractTradeLiveComparison>
-  findSpotTradeComparison(tradingStrategyId: number): Promise<SpotTradeLiveComparison>
+  findContractTradeComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<ContractTradeLiveComparison>
+  findSpotTradeComparison(tradingStrategyId: number, signal?: AbortSignal): Promise<SpotTradeLiveComparison>
 }

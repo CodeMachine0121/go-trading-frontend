@@ -27,7 +27,6 @@ export const tradeJournalTraditionalChineseMessages = {
     noTradingStrategy: '不關聯（自行判斷）',
     entryReason: '進場理由（平倉後鎖定）',
     goToTradeAddBuy: '前往 #{id} 加一筆買進',
-    goToTrade: '前往 #{id}',
     saveAsOpen: '儲存（持有中）',
     journalLinkNotFound: '找不到這一輪。這一輪的建議已不在紀錄中，請手動填寫。',
   },

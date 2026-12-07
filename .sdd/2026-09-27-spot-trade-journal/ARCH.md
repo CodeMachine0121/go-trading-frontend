@@ -123,3 +123,19 @@ flowchart TD
 - **只有一邊的去處機制移除**：交易日誌改成兩邊都有之後已沒有任何只有一邊的畫面，`MarketCounterpartDomain` 的那段判斷一併拿掉；「更深一層也算那一邊」的規則擴充到 `-journal` 結尾的去處。
 - **現貨實盤 vs 回測**沿用既有做法放在 `ITradingStrategyProxy.findSpotTradeComparison`（端點掛在交易策略底下）。
 - `SpotTradeDraftDomain.toRecordSubmission` 裡「找不到第一筆買進」的防呆在規則上已被缺欄位檢查先擋下，保留它只為了讓型別完整。
+
+---
+
+## 10. 2026-12 效能修訂（列表／統計分離、取消請求、批次買賣）
+
+與合約日誌同名附錄一一對應，後端設計見 後端 `go-trading/.sdd/2026-12-07-trade-journal-query-index-optimization/ARCH.md`：
+
+- `SpotTradeListQueryDto` 補上 `status`、`symbol`、`market`（皆選填）與 `limit`，`SpotTradeRecordProxy.listTrades` 依序帶上查詢參數。
+- `SpotTradeJournalService.loadJournal`／`refineJournal`／`listTrades` 與 `SpotTradeJournalSnapshotDto`；超過 200 筆時狀態、標的或**市場**改變才重讀列表，來源只在畫面端篩；永不重讀統計。`SpotTradeListDomain` 的依市場摘要、待檢討數、標的選單取自快照。
+- `ISpotTradeRecordProxy.listTrades`／`findStatistics`／`findTrade` 收選填 `signal`；`use-spot-trade-journal`、`use-spot-trade-statistics` 中止舊請求並擋舊回應。
+- `recordTrade(writeDto, additionalFills)` 與新增的 `addFills(id, fills)`（`/spot-trade-records/:id/fills/batch`）；拿掉逐筆 `appendFills` 與部分成功路徑。
+- **刻意的例外：快照 DTO 帶著 entity**（`SpotTradeJournalSnapshotDto`）。`architecture.md` 規定 entity 不回傳給 application；這裡為了讓 composable 能持有「上一次讀到的整份清單」而不重讀，快照 DTO 直接帶 `summaries`／`rows`（entity）與 `statistics`（entity）。界線：
+  - composable 只把快照當**不透明的憑證**——`import type`、存起來、原樣交回 Application，**不讀任何欄位**；
+  - 快照**絕不**從 composable 回傳給頁面或元件，`.vue` 只看到 `…ListDto`；
+  - 畫面上每一個值仍由 `SpotTradeListDomain` 的 `toDto()` 產生。
+  若之後有人需要讀快照內容，正解是把快照改由 Application 持有（`data-access.md` 允許的快取位置），而不是放寬這條例外。

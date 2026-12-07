@@ -13,7 +13,8 @@ import type { IKCandleProxy } from '~/domain/interface/i-k-candle-proxy'
 import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contract-proxy'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import type { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../../fixtures/k-candle-contract-series'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
@@ -58,7 +59,7 @@ function buildKCandleContractWithLines(markClose: string, indexClose: string, pr
 }
 
 function contractSeriesOf(kCandleContracts: KCandleContract[], interval = '15m'): KCandleContractSeriesVo {
-  return new KCandleContractSeriesVo(kCandleContracts, aggregationIntervalOf(interval))
+  return kCandleContractSeriesOf(kCandleContracts, aggregationIntervalOf(interval))
 }
 
 function buildSpotProxy(): IKCandleProxy {

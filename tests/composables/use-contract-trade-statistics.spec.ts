@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { effectScope, nextTick } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { ContractTradeJournalApplication } from '~/application/contract-trade-journal-application'
 import { TradingStrategyApplication } from '~/application/trading-strategy-application'
 import { ContractTradeJournalService } from '~/domain/service/contract-trade-journal-service'
@@ -8,7 +9,9 @@ import { TradingStrategyService } from '~/domain/service/trading-strategy-servic
 import type { IContractTradeRecordProxy } from '~/domain/interface/i-contract-trade-record-proxy'
 import type { ITradingStrategyProxy } from '~/domain/interface/i-trading-strategy-proxy'
 import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contract-proxy'
+import type { TradeStatisticsPeriod } from '~/domain/models/vo/trade-statistics-period-vo'
 import { ContractTradeLiveComparison } from '~/domain/models/entities/contract-trade-live-comparison'
+import { RequestAbortedError } from '~/domain/errors/request-aborted-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
 import { TradingStrategyNotFoundError } from '~/domain/errors/trading-strategy-not-found-error'
 import { buildStatistics, contractTradeRecordProxyMock, kCandleContractProxyMock, tradingStrategyProxyMock } from '../fixtures/contract-trade-journal'
@@ -49,7 +52,7 @@ describe('useContractTradeStatistics', () => {
     period.value = '7d'
     await nextTick()
 
-    await vi.waitFor(() => expect(recordProxy.findStatistics).toHaveBeenCalledWith('7d'))
+    await vi.waitFor(() => expect(recordProxy.findStatistics).toHaveBeenCalledWith('7d', expect.any(AbortSignal)))
   })
 
   it('讀不到統計時說原因', async () => {
@@ -99,5 +102,87 @@ describe('useContractTradeStatistics', () => {
     await loadTradingStrategies()
 
     expect(comparisonFailureMessage.value?.in('zh-TW')).toContain('連不上')
+  })
+})
+
+/** 一發不會自己回來的請求：記下它收到的中止訊號；被中止時照真的 proxy 那樣拒絕。 */
+function pendingRequest<TResult>() {
+  const request: { signal: AbortSignal | undefined, resolve: (result: TResult) => void }
+    = { signal: undefined, resolve: () => {} }
+  const start = (_argument: unknown, signal?: AbortSignal) => {
+    request.signal = signal
+
+    return new Promise<TResult>((resolve, reject) => {
+      request.resolve = resolve
+      signal?.addEventListener('abort', () => reject(new RequestAbortedError()), { once: true })
+    })
+  }
+
+  return { request, start }
+}
+
+describe('useContractTradeStatistics 一次只有一發算數', () => {
+  it('連換幾次期間，晚回來的舊期間不蓋掉最後選的那一個', async () => {
+    const allPeriod = pendingRequest<ReturnType<typeof buildStatistics>>()
+    recordProxy.findStatistics.mockImplementation((period: TradeStatisticsPeriod, signal?: AbortSignal) => period === 'all'
+      ? allPeriod.start(period, signal)
+      : Promise.resolve(buildStatistics({ period })))
+    const { period, statistics, loadStatistics, failureMessage, loading } = statisticsUnderTest()
+    await loadStatistics()
+
+    period.value = 'all'
+    await nextTick()
+    period.value = '7d'
+    await nextTick()
+    await flushPromises()
+    allPeriod.request.resolve(buildStatistics({ period: 'all' }))
+    await flushPromises()
+
+    expect(allPeriod.request.signal?.aborted).toBe(true)
+    expect(statistics.value?.periodLabel.in('zh-TW')).toBe('最近 7 天')
+    expect(failureMessage.value).toBeNull()
+    expect(loading.value).toBe(false)
+  })
+
+  it('換了策略就中止上一個策略的重演', async () => {
+    const firstReplay = pendingRequest<ContractTradeLiveComparison>()
+    tradingStrategyProxy.findContractTradeComparison
+      .mockImplementationOnce(firstReplay.start)
+      .mockResolvedValueOnce(new ContractTradeLiveComparison('第二個', false, []))
+    const { selectedTradingStrategyId, comparison, comparisonFailureMessage, replaying } = statisticsUnderTest()
+
+    selectedTradingStrategyId.value = 5
+    await nextTick()
+    selectedTradingStrategyId.value = 6
+    await nextTick()
+    await flushPromises()
+
+    expect(firstReplay.request.signal?.aborted).toBe(true)
+    expect(comparisonFailureMessage.value).toBeNull()
+    expect(comparison.value).not.toBeNull()
+    expect(replaying.value).toBe(false)
+  })
+
+  it('離開這一頁時中止還在路上的統計與重演', async () => {
+    const statisticsRequest = pendingRequest<ReturnType<typeof buildStatistics>>()
+    const replay = pendingRequest<ContractTradeLiveComparison>()
+    recordProxy.findStatistics.mockImplementation(statisticsRequest.start)
+    tradingStrategyProxy.findContractTradeComparison.mockImplementation(replay.start)
+    const scope = effectScope()
+    const page = scope.run(() => statisticsUnderTest())
+
+    const loading = page?.loadStatistics()
+    if (page !== undefined) {
+      page.selectedTradingStrategyId.value = 5
+    }
+    await nextTick()
+    scope.stop()
+    await loading
+    await flushPromises()
+
+    expect(statisticsRequest.request.signal?.aborted).toBe(true)
+    expect(replay.request.signal?.aborted).toBe(true)
+    expect(page?.failureMessage.value).toBeNull()
+    expect(page?.comparisonFailureMessage.value).toBeNull()
   })
 })

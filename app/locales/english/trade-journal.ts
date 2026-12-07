@@ -29,7 +29,6 @@ export const tradeJournalEnglishMessages: typeof tradeJournalTraditionalChineseM
     noTradingStrategy: 'Not linked (self-judged)',
     entryReason: 'Entry reason (locked after close)',
     goToTradeAddBuy: 'Go to #{id} to add a buy',
-    goToTrade: 'Go to #{id}',
     saveAsOpen: 'Save (open)',
     journalLinkNotFound: 'This run could not be found. Its suggestion is no longer on record; please fill in the form yourself.',
   },

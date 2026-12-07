@@ -28,6 +28,7 @@ export class LiveKCandleReportDto {
 
   constructor(
     public readonly chart: KCandleChartDto,
+    /** **圖上**一根走完了——不是即時通道那一分鐘。看一天一根時，一天只有一次。 */
     public readonly hasClosedAKCandle: boolean,
     public readonly isStalled: boolean,
     public readonly hasNoLivePlace: boolean = false,

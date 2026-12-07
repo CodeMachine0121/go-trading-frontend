@@ -87,7 +87,7 @@ const aggregationIntervalChoices = ref<AggregationIntervalChoiceDto[]>([])
 const aggregationIntervalChoice = ref<AggregationIntervalChoiceDto>(
   kCandleChartApplication.defaultAggregationIntervalChoice())
 
-const chart = ref<KCandleChartDto | null>(null)
+const chart = shallowRef<KCandleChartDto | null>(null)
 
 /**
  * 圖上**實際**要畫的那一段：從第幾根到第幾根。
@@ -99,7 +99,7 @@ const chart = ref<KCandleChartDto | null>(null)
  * 每分鐘把讀圖的人的畫面推一下，比留白被慢慢吃掉難受得多，
  * 而他下一次動圖表時留白就回來了。
  */
-const drawnRange = ref<DrawnKCandleRangeVo | null>(null)
+const drawnRange = shallowRef<DrawnKCandleRangeVo | null>(null)
 
 /**
  * 使用者最後**要求**看的那一段。與上面那一對不同：那一對是**畫出來**的那一段。
@@ -145,7 +145,7 @@ const chartTitle = computed(() => {
 })
 
 /** 最近一則即時更新說了什麼。還沒有任何一則時是 null。 */
-const latestLiveReport = ref<LiveKCandleReportDto | null>(null)
+const latestLiveReport = shallowRef<LiveKCandleReportDto | null>(null)
 /** 目前選著的那一檔完整的樣子，由挑標的那個欄位交過來。 */
 const selectedTradingSymbol = ref<TradingSymbolDto | null>(null)
 
@@ -420,16 +420,22 @@ function followTheMarket(followedChart: KCandleChartDto) {
 
       chart.value = report.chart
 
-      // 一根**走完**時才重算——還在走的那一根怎麼動都不改變指標的答案（它本來就不算數）。
-      //
-      // 走完的是**來源那一根（五分鐘）**，不是圖上那一根。圖上一根可能是一天，
-      // 於是每五分鐘都會走到這裡，
-      // 而指標只採用走完的刻度區間，所以那幾次算出來的是同一個答案。
-      // 多算幾次不會畫錯，只是白算——真正要的是「圖上那一根換了」，
-      // 而那要拿新來的那一根所屬的刻度區間跟畫面上最新那一根比，屬於另一次改動。
+      // **圖上**一根走完時才重算——還在走的那一根怎麼動都不改變指標的答案（它本來就不算數）。
+      // 即時通道一分鐘一根，而圖上一根可能是一天：「圖上那一根走完了沒」由領域判斷，
+      // 看一天一根時一天只重算一次，不是每分鐘一次。
       if (report.hasClosedAKCandle) {
         void chartIndicators.recalculateAfterKCandleClosed(report.chart)
       }
+    }, () => {
+      // 分頁在背景時跟盤暫停過，而那段時間裡圖上走完了至少一根：重新照目前這一段取一次。
+      // 不重新擺位——使用者回來時看到的應該是他離開時的位置，只是右邊補齊了。
+      if (generation !== followGeneration) {
+        return
+      }
+
+      void showViewport(new KCandleChartViewportDto(
+        symbol.value, requestedStartTime.value, requestedEndTime.value, loadedChart,
+        aggregationIntervalChoice.value), false)
     })
 }
 
