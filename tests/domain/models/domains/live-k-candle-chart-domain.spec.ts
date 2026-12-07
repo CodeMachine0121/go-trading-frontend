@@ -507,3 +507,19 @@ describe('圖上那一根是不是剛走完', () => {
     ])).toEqual([true, false])
   })
 })
+
+describe('同一份收下兩則不同的更新', () => {
+  it('兩份各自是自己的樣子，先交出去的那一份不變', () => {
+    const shared = new LiveKCandleChartDomain(chartOf('1h', ['2026-09-03T10:00:00.000Z']))
+      .applying(formingAt('2026-09-03T10:01:00.000Z', { volume: '1' }))
+      .applying(formingAt('2026-09-03T10:02:00.000Z', { volume: '2' }))
+    const before = shared.toChartDto().kCandles.map(kCandle => kCandle.volume.toString())
+
+    const one = shared.applying(formingAt('2026-09-03T10:03:00.000Z', { volume: '4' }))
+    const other = shared.applying(formingAt('2026-09-03T10:03:00.000Z', { volume: '40' }))
+
+    expect(shared.toChartDto().kCandles.map(kCandle => kCandle.volume.toString())).toEqual(before)
+    expect(one.toChartDto().kCandles[0]?.volume.toString()).toBe('7')
+    expect(other.toChartDto().kCandles[0]?.volume.toString()).toBe('43')
+  })
+})

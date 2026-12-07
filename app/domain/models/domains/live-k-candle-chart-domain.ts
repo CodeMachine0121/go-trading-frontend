@@ -1,5 +1,4 @@
-import { KCandle } from '~/domain/models/entities/k-candle'
-import { OptionalFigureDomain } from '~/domain/models/domains/optional-figure-domain'
+import { LiveKCandleBucketDomain } from '~/domain/models/domains/live-k-candle-bucket-domain'
 import type { LiveKCandleUpdate } from '~/domain/models/entities/live-k-candle-update'
 import { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
 import type { KCandleDto } from '~/domain/models/dto/k-candle-dto'
@@ -23,13 +22,16 @@ const RAW_BUCKETS_RETAINED = 2
  * 它持有的是「那一分鐘的起始時間 → 那一分鐘最新的樣子」的對照表，
  * 而不是一個累加中的數字：同一分鐘再送一次是**取代**那一筆，不是加上去。
  *
- * **每一則只重算它落進的那一格。** 畫好的那一批一直帶著，新的一則落在最新那一格（或更晚）時
- * 只換掉最後一根或接上一根，前面每一根都還是原本那個物件——圖因此不必逐根比對就知道
- * 只有尾巴變了（見 `KCandleChartDto.liveBase`）。
+ * **每一則只重算它落進的那一格，而且只併那一分鐘**（見 `LiveKCandleBucketDomain`）。
+ * 畫好的那一批一直帶著，新的一則落在最新那一格（或更晚）時只換掉最後一根或接上一根，
+ * 前面每一根都還是原本那個物件——圖因此不必逐根比對就知道只有尾巴變了
+ * （見 `KCandleChartDto.liveBase`）。唯一跟根數成正比的是複製那一批的參照：
+ * 交出去的每一份圖都必須是它自己、不再變動的陣列。
  *
- * **記憶體有上限。** 逐分鐘的明細只留最新兩格；更早被即時更新碰過的格子只留併好的那一根
- * （`settledBuckets`）。那兩格之外很少再有更新進來；真的進來時是加在併好的那一根上，
- * 所以同一分鐘若在那時重送，成交量會多算一次——那要遲到兩格以上，即時通道不會這樣送。
+ * **記憶體有上限。** 逐分鐘的明細只留最新兩格；更早被即時更新碰過的格子只留畫出來的那一根
+ * （它本來就在畫好的那一批裡，不另外記）。那兩格之外很少再有更新進來；真的進來時是加在
+ * 畫出來的那一根上，所以同一分鐘若在那時重送，成交量會多算一次——那要遲到兩格以上，
+ * 即時通道不會這樣送。
  *
  * **它答得出「圖上那一根是不是剛走完」。** 走完的是一分鐘那一根不等於圖上那一根走完了：
  * 看一天一根時，一天裡有一千四百四十個一分鐘走完，圖上卻只走完一根。
@@ -43,10 +45,10 @@ export class LiveKCandleChartDomain {
     private readonly chart: KCandleChartDto,
     /** 畫出來的那一批，由早到晚。每一份都是自己的陣列，建好之後不再改動。 */
     private readonly rendered: KCandleDto[] = chart.kCandles,
-    /** 最新兩格的逐分鐘明細：格子起點 → （那一分鐘的起始時間 → 那一分鐘最新的樣子）。 */
-    private readonly rawByBucket: ReadonlyMap<number, ReadonlyMap<number, KCandle>> = new Map(),
-    /** 更早、被即時更新碰過的格子併好的那一根。 */
-    private readonly settledBuckets: ReadonlyMap<number, KCandleDto> = new Map(),
+    /** 最新兩格的逐分鐘明細：格子起點 → 那一格收到的分鐘。 */
+    private readonly rawByBucket: ReadonlyMap<number, LiveKCandleBucketDomain> = new Map(),
+    /** 被即時更新碰過的最早那一格；一則都還沒有時是 null。從它起的每一根都可能是即時併過的。 */
+    private readonly firstLiveBucketStart: number | null = null,
     /** 從 `chart` 到現在，每一則都只動到尾巴。 */
     private readonly grewOnlyAtTail: boolean = true,
     /** 收到過的即時 K 線落在最晚的那一格；還沒收到任何一則時是 null。 */
@@ -78,7 +80,7 @@ export class LiveKCandleChartDomain {
     if (kCandle === null || update.symbol !== this.chart.symbol) {
       return this.closedABucket
         ? new LiveKCandleChartDomain(
-            this.chart, this.rendered, this.rawByBucket, this.settledBuckets, this.grewOnlyAtTail,
+            this.chart, this.rendered, this.rawByBucket, this.firstLiveBucketStart, this.grewOnlyAtTail,
             this.latestLiveBucketStart, this.lastClosedBucketStart)
         : this
     }
@@ -100,55 +102,31 @@ export class LiveKCandleChartDomain {
     const lastClosedBucketStart = closesItsBucket
       ? bucketStart
       : rolledOver ? previousLatest : this.lastClosedBucketStart
-    const rawByBucket = new Map(this.rawByBucket)
-    const settledBuckets = new Map(this.settledBuckets)
-
-    // 收掉明細的那一格只能加上這一分鐘；還留著明細的那一格整格重併——同一分鐘再送一次是取代。
-    const settled = this.settledBuckets.get(bucketStart)
-    const minutes = settled === undefined
-      ? new Map(this.rawByBucket.get(bucketStart) ?? []).set(openTime, kCandle)
-      : null
-    // 還留著明細的那一格從取回來的那一根起併；那一批裡沒有這一格時從最早那一分鐘起。
-    const loadedKCandle = this.chart.kCandles[this.lowerBoundOf(this.chart.kCandles, bucketStart)]
-    const folded = minutes === null
-      ? this.foldedBucket(bucketStart, settled, [kCandle])
-      : this.foldedBucket(
-          bucketStart,
-          loadedKCandle?.openTime.getTime() === bucketStart ? loadedKCandle : undefined,
-          [...minutes.values()])
-    if (minutes === null) {
-      settledBuckets.set(bucketStart, folded)
-    }
-    else {
-      rawByBucket.set(bucketStart, minutes)
-    }
+    // 還留著明細的那一格收下這一分鐘；不在明細裡的那一格從畫出來的那一根起併
+    // （取回來的那一根，或之前併好、已經收掉明細的那一根）。
+    const latestRendered = this.rendered[this.rendered.length - 1]
+    const atTail = latestRendered === undefined || bucketStart >= latestRendered.openTime.getTime()
+    const index = atTail && latestRendered?.openTime.getTime() !== bucketStart
+      ? this.rendered.length
+      : atTail ? this.rendered.length - 1 : this.lowerBoundOf(this.rendered, bucketStart)
+    const renderedKCandle = this.rendered[index]
+    const replaces = renderedKCandle?.openTime.getTime() === bucketStart
+    const bucket = this.rawByBucket.get(bucketStart)?.withMinute(kCandle)
+      ?? new LiveKCandleBucketDomain(bucketStart, replaces ? renderedKCandle : undefined, kCandle)
 
     const rendered = [...this.rendered]
-    const latestRendered = rendered[rendered.length - 1]
-    const atTail = latestRendered === undefined || bucketStart >= latestRendered.openTime.getTime()
-    if (atTail && latestRendered?.openTime.getTime() === bucketStart) {
-      rendered[rendered.length - 1] = folded
-    }
-    else if (atTail) {
-      rendered.push(folded)
-    }
-    else {
-      const index = this.lowerBoundOf(rendered, bucketStart)
-      rendered.splice(index, rendered[index]?.openTime.getTime() === bucketStart ? 1 : 0, folded)
-    }
+    rendered.splice(index, replaces ? 1 : 0, bucket.folded())
 
-    // 最新兩格之外的明細收掉，只留併好的那一根。
-    const rawBucketStarts = [...rawByBucket.keys()].sort((earlier, later) => earlier - later)
-    for (const oldBucketStart of rawBucketStarts.slice(0, -RAW_BUCKETS_RETAINED)) {
-      const settledKCandle = rendered[this.lowerBoundOf(rendered, oldBucketStart)]
-      if (settledKCandle !== undefined) {
-        settledBuckets.set(oldBucketStart, settledKCandle)
-      }
-      rawByBucket.delete(oldBucketStart)
+    // 最新兩格之外的明細收掉：那一格畫出來的那一根已經在 rendered 裡了。
+    const rawByBucket = new Map(this.rawByBucket).set(bucketStart, bucket)
+    while (rawByBucket.size > RAW_BUCKETS_RETAINED) {
+      rawByBucket.delete(Math.min(...rawByBucket.keys()))
     }
 
     return new LiveKCandleChartDomain(
-      this.chart, rendered, rawByBucket, settledBuckets, this.grewOnlyAtTail && atTail,
+      this.chart, rendered, rawByBucket,
+      this.firstLiveBucketStart === null ? bucketStart : Math.min(this.firstLiveBucketStart, bucketStart),
+      this.grewOnlyAtTail && atTail,
       previousLatest === null ? bucketStart : Math.max(previousLatest, bucketStart),
       lastClosedBucketStart,
       closesItsBucket || rolledOver)
@@ -170,19 +148,29 @@ export class LiveKCandleChartDomain {
       || this.bucketStartOf(openTime) < firstRefetchedBucket
       || openTime >= coveredEnd
 
+    // 收掉明細、但即時併過的那幾根：從被碰過的最早那一格起，畫出來的每一根都可能是。
+    // 沒被碰過的那幾根就是取回來的那一根，照新的那一批換上也是同一份資料。
     const byOpenTime = new Map(chart.kCandles.map(kCandle => [kCandle.openTime.getTime(), kCandle]))
-    const settledBuckets = new Map([...this.settledBuckets].filter(([bucketStart]) => keeps(bucketStart)))
-    for (const [bucketStart, settledKCandle] of settledBuckets) {
-      byOpenTime.set(bucketStart, settledKCandle)
+    const liveSince = this.firstLiveBucketStart
+    let firstLiveBucketStart: number | null = null
+    if (liveSince !== null) {
+      for (let index = this.lowerBoundOf(this.rendered, liveSince); index < this.rendered.length; index += 1) {
+        const settledKCandle = this.rendered[index]!
+        const bucketStart = settledKCandle.openTime.getTime()
+        if (!this.rawByBucket.has(bucketStart) && keeps(bucketStart)) {
+          byOpenTime.set(bucketStart, settledKCandle)
+          firstLiveBucketStart ??= bucketStart
+        }
+      }
     }
 
-    const rawByBucket = new Map<number, ReadonlyMap<number, KCandle>>()
-    for (const [bucketStart, minutes] of this.rawByBucket) {
-      const keptMinutes = new Map([...minutes].filter(([openTime]) => keeps(openTime)))
-      if (keptMinutes.size > 0) {
-        rawByBucket.set(bucketStart, keptMinutes)
-        byOpenTime.set(bucketStart, this.foldedBucket(
-          bucketStart, byOpenTime.get(bucketStart), [...keptMinutes.values()]))
+    const rawByBucket = new Map<number, LiveKCandleBucketDomain>()
+    for (const [bucketStart, bucket] of this.rawByBucket) {
+      const kept = bucket.keeping(keeps, byOpenTime.get(bucketStart))
+      if (kept !== null) {
+        rawByBucket.set(bucketStart, kept)
+        byOpenTime.set(bucketStart, kept.folded())
+        firstLiveBucketStart = Math.min(firstLiveBucketStart ?? bucketStart, bucketStart)
       }
     }
 
@@ -190,7 +178,7 @@ export class LiveKCandleChartDomain {
       chart,
       [...byOpenTime.values()].sort((earlier, later) => earlier.openTime.getTime() - later.openTime.getTime()),
       rawByBucket,
-      settledBuckets,
+      firstLiveBucketStart,
       true,
       this.latestLiveBucketStart,
       this.lastClosedBucketStart,
@@ -209,7 +197,7 @@ export class LiveKCandleChartDomain {
 
   /** 併好之後這張圖的樣子，也是畫面拿得到的唯一形狀。 */
   toChartDto(): KCandleChartDto {
-    if (this.rawByBucket.size === 0 && this.settledBuckets.size === 0) {
+    if (this.firstLiveBucketStart === null) {
       return this.chart
     }
 
@@ -256,52 +244,5 @@ export class LiveKCandleChartDomain {
     }
 
     return low
-  }
-
-  /**
-   * 一格併好的樣子：從那一格本來的樣子起，依時間先後把每一分鐘併進去——
-   * 最高取較高、最低取較低、收盤換成較晚那一分鐘的、成交量加上去。開盤價不動：
-   * 它是這一格最早那一筆成交。圖上本來沒有這一格時，最早那一分鐘就是它的起點，
-   * 只是起始時間對齊到格子的起點。
-   *
-   * 數字一路以精確小數併，最後才組成一根——一格只組一次。
-   */
-  private foldedBucket(
-    bucketStart: number, base: KCandleDto | undefined, minutes: readonly KCandle[],
-  ): KCandleDto {
-    const chronological = [...minutes].sort(
-      (earlier, later) => earlier.openTime.getTime() - later.openTime.getTime())
-    const seed: KCandle | KCandleDto = base ?? chronological[0]!
-    let high = seed.high
-    let low = seed.low
-    let close = seed.close
-    let volume = seed.volume
-    // 這三個市場可能根本不報。沒有加上沒有還是沒有——合併不該憑空生出一個數字。
-    let quoteVolume = new OptionalFigureDomain(seed.quoteVolume)
-    let takerBuyBaseVolume = new OptionalFigureDomain(seed.takerBuyBaseVolume)
-    let takerBuyQuoteVolume = new OptionalFigureDomain(seed.takerBuyQuoteVolume)
-
-    for (const minute of base === undefined ? chronological.slice(1) : chronological) {
-      high = minute.high.greaterThan(high) ? minute.high : high
-      low = minute.low.lessThan(low) ? minute.low : low
-      close = minute.close
-      volume = volume.plus(minute.volume)
-      quoteVolume = quoteVolume.plus(minute.quoteVolume)
-      takerBuyBaseVolume = takerBuyBaseVolume.plus(minute.takerBuyBaseVolume)
-      takerBuyQuoteVolume = takerBuyQuoteVolume.plus(minute.takerBuyQuoteVolume)
-    }
-
-    return new KCandle(
-      seed.symbol,
-      base?.openTime ?? new Date(bucketStart),
-      seed.open,
-      high,
-      low,
-      close,
-      volume,
-      quoteVolume.toValue(),
-      takerBuyBaseVolume.toValue(),
-      takerBuyQuoteVolume.toValue(),
-    ).toDomain().toDto()
   }
 }
