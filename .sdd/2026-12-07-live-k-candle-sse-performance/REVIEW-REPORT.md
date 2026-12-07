@@ -88,6 +88,78 @@ No Important findings. No Pre-existing findings recorded.
 
 ---
 
+## Round 2 — PASS
+
+- Date: 2026-12-07
+- Reviewer: Claude Opus 5.5 (Anthropic), agent `s5-review-fe` — fresh context: yes (did not
+  write the round-1 fixes)
+- Reviewed: `ef47d3d6..d37ece07` (fix commits `d1a31b48..d37ece07`) · working tree clean
+- Files reviewed: 13 (ignored: 0); also re-read the canvas fast path and both panels'
+  rebase call sites for context
+- Rules: `.sdd/REVIEW.md` still missing — same stand-in as round 1 (CLAUDE.md
+  non-negotiables, `.claude/rules/*.md`, S5-D2, S5-D3)
+- Scanners: none installed (defaults) · built-in secret check on added lines: 0 candidates ·
+  KEV data: 2026-12-07 (fresh)
+- Ceiling: no SAST or dependency scanner ran; no dependency changes; 0 outside-diff candidates.
+- Actively exploited (KEV), anywhere in the repo: none reported
+- Verification: `NUXT_TELEMETRY_DISABLED=1 HOME=/tmp bun run verify` → exit 0
+  (vitest 383 files / 5847 tests passed, typecheck and linters clean).
+
+### Earlier findings re-checked
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| R1-1 | fixed | `live-k-candle-chart-domain.ts:95-96`: before any live update `previousLatest` is the latest rendered bar's open time, so a first frame in the next bucket reports the close (`rolledOver`). Side effect: following a viewport whose last bar is historical reports one close on the first frame (one extra indicator recalculation per follow) — still fewer than `main`, not recorded. |
+| R1-2 | fixed (settled map) / accepted (array copy) | `settledBuckets` is gone; a bucket leaving the raw window is dropped and its bar lives only in `rendered`. The remaining O(n) pointer copy of `rendered` is now stated in ARCH §1 and §2.2 "Per-tick cost". |
+| R1-3 | fixed | Proxy builds `ContractPriceClosesVo` (`k-candle-contract-proxy.ts:108`); `KCandleContractSeriesDomain.toChartDto()` turns it into the DTO. |
+| R1-4 | fixed | `loadedKCandleAt` removed. New private methods each serve ≥ 2 public methods (`minutes`/`rebuilt`: `withMinute`, `keeping`; `foldedOnto`: `withMinute`, `folded`). |
+
+### Focus areas checked (no finding)
+
+- **Bucket fold** (`live-k-candle-bucket-domain.ts`): same-minute re-send replaces
+  `latestMinute` and keeps `foldedEarlier` (no double count); next minute folds the
+  previous latest exactly once into `foldedEarlier`; `folded()` = `foldedEarlier` + latest.
+  With no base, the first minute seeds open/high/low/close/volume and the open time is
+  aligned to the bucket start; open stays the earliest minute's (late minutes re-sort and
+  refold from `base`, so an earlier late minute becomes the open). High/low/close/volume and
+  the three optional volumes match the removed `foldedBucket` exactly.
+- **Copy-on-branch**: a version appends in place only when `earlierCount ===
+  earlierMinutes.length`; any older version (or a sibling from a same-minute replace) then
+  sees `count < length` and copies its own prefix before appending. `minutes()` always
+  slices to `earlierCount`; `rebuilt`/`keeping` allocate fresh arrays. No version can observe
+  another's append.
+- **`applying` placement**: index/`replaces` reproduce the old tail-replace / append /
+  binary-search insert-or-replace cases; first-touch base is the rendered bar, which for a
+  never-live-touched bucket is the loaded bar (same as `main`). Raw window trimmed to 2 by
+  evicting the oldest key.
+- **`rebasedOnto` overlay**: rebase is only reached for extensions of the same chart
+  (`!chartView.replacedChart`, `KCandleChartPanel.vue:316`, contract panel `:185`), so an
+  untouched loaded bar at/after the earliest live bucket that the keep-filter retains is
+  the same history the new chart holds — overlaying it changes no data. Bars in the
+  refetched range are still dropped in favour of the new chart; raw buckets refold their
+  kept minutes onto the new chart's bar (overlay skips raw buckets, so the base never
+  includes live minutes twice).
+- **Canvas fast path vs `liveBase`**: `toChartDto()` now keys on `firstLiveBucketStart`;
+  a rebase with no surviving live bars returns the new chart itself, and a rebased DTO's
+  `liveBase` (the new chart) never equals the previously drawn chart or its `liveBase`, so
+  the first draw after a rebase takes the full scan; later ticks share the rendered prefix
+  by identity. Round-1 reasoning still holds.
+- **Security**: no new input sink, endpoint, dependency or credential handling.
+
+### Findings
+
+| ID | Grade | Tags | Location | Failing scenario | Status |
+|----|-------|------|----------|------------------|--------|
+| R2-1 | Nit | | app/domain/models/domains/live-k-candle-chart-domain.ts:115,169 | A bucket re-created in the raw window after eviction takes the live-merged rendered bar as its `base`, but `rebasedOnto` refolds raw buckets onto the **new chart's** bar, dropping the evicted minutes. Sequence: raw buckets dropped by a right-extension rebase (or < 2 live buckets held), a minute ≥ 2 buckets late arrives for an older live-touched bucket B (now raw with base = merged B), then a left-extension rebase before B is evicted → B shows only the loaded bar + the late minute; earlier live volume/high/low for B is lost until the next fetch. Round 1 kept such a bucket in `settledBuckets`, which the overlay preserved. Needs a ≥ 2-bucket-late minute the stream does not send (ARCH §2.2), hence Nit. Fix: on re-creation keep the bucket out of the raw window (fold onto the rendered bar only), or have `keeping` refold onto the old rendered bar when the kept minutes do not include the bucket's first minutes. | open |
+
+No Important findings. No Pre-existing findings recorded.
+
+### Spec gaps
+
+- None new.
+
+---
+
 ## Dismissals
 
 Human-only. A dismissed `Important` finding no longer blocks.
@@ -100,7 +172,8 @@ Human-only. A dismissed `Important` finding no longer blocks.
 
 ## Summary
 
-- Current verdict: PASS (round 1 of max 3)
+- Current verdict: PASS (round 2 of max 3)
 - Open Important: none
+- Open Nit: R2-1
 - Security findings, all rounds: 0 found · 0 fixed · 0 dismissed
 - Pre-existing recorded: 0
