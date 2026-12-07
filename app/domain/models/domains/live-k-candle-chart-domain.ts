@@ -108,9 +108,14 @@ export class LiveKCandleChartDomain {
     const minutes = settled === undefined
       ? new Map(this.rawByBucket.get(bucketStart) ?? []).set(openTime, kCandle)
       : null
+    // 還留著明細的那一格從取回來的那一根起併；那一批裡沒有這一格時從最早那一分鐘起。
+    const loadedKCandle = this.chart.kCandles[this.lowerBoundOf(this.chart.kCandles, bucketStart)]
     const folded = minutes === null
       ? this.foldedBucket(bucketStart, settled, [kCandle])
-      : this.foldedBucket(bucketStart, this.loadedKCandleAt(bucketStart), [...minutes.values()])
+      : this.foldedBucket(
+          bucketStart,
+          loadedKCandle?.openTime.getTime() === bucketStart ? loadedKCandle : undefined,
+          [...minutes.values()])
     if (minutes === null) {
       settledBuckets.set(bucketStart, folded)
     }
@@ -251,13 +256,6 @@ export class LiveKCandleChartDomain {
     }
 
     return low
-  }
-
-  /** 取回來的那一批裡，那一格本來的樣子；沒有那一格時是 undefined。 */
-  private loadedKCandleAt(bucketStart: number): KCandleDto | undefined {
-    const kCandle = this.chart.kCandles[this.lowerBoundOf(this.chart.kCandles, bucketStart)]
-
-    return kCandle?.openTime.getTime() === bucketStart ? kCandle : undefined
   }
 
   /**
