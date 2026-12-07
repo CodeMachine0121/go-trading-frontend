@@ -106,6 +106,11 @@ The trading address is fixed when the deployable console is built. The deployabl
 console's own site under `/api`; a local container build can still point elsewhere by passing a different value
 at build time. Development runs never read the build default.
 
+**Rule — reserved trading prefix:** no console screen address may begin with `/api` — not `/api/...`, and not
+any address that merely starts with those four characters (such as `/apiary`). On the deployed site everything
+that begins with `/api` is handed to the trading service before the console sees it, so such a screen could never
+be opened. Any new page route must be checked against this rule.
+
 ---
 
 ## 5. Non-Functional Requirements
