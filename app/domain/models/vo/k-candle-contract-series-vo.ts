@@ -1,6 +1,6 @@
 import type { AggregationIntervalVo } from '~/domain/models/vo/aggregation-interval-vo'
 import type { KCandle } from '~/domain/models/entities/k-candle'
-import type { KCandleContractPricesDto } from '~/domain/models/dto/k-candle-contract-prices-dto'
+import type { ContractPriceClosesVo } from '~/domain/models/vo/contract-price-closes-vo'
 
 /**
  * VO：一次合約序列取回的成果——那批彙總過的合約 K 線的**成交價**、**系統說它用了哪一種刻度**，
@@ -19,6 +19,6 @@ export class KCandleContractSeriesVo {
     public readonly kCandles: KCandle[],
     public readonly interval: AggregationIntervalVo,
     /** 最新那一根的標記價格、指數價格與溢價指數收盤；一根都沒有時是 null。 */
-    public readonly latestContractPrices: KCandleContractPricesDto | null,
+    public readonly latestContractCloses: ContractPriceClosesVo | null,
   ) {}
 }

@@ -194,10 +194,10 @@ describe('KCandleContractProxy', () => {
     const series = await new KCandleContractProxy(BASE_URL, signedInSessionStorage())
       .findKCandleContractSeries(loadPlanChoosing(aggregationIntervalChoiceOf('1m')))
 
-    const prices = series.latestContractPrices
+    const closes = series.latestContractCloses
     expect([
-      prices?.markPrice.toString(), prices?.indexPrice?.toString() ?? null,
-      prices?.premiumIndex?.toString() ?? null, prices?.recordedAt.toISOString(),
+      closes?.markPrice.toString(), closes?.indexPrice?.toString() ?? null,
+      closes?.premiumIndex?.toString() ?? null, closes?.openTime.toISOString(),
     ]).toEqual(expected)
   })
 
@@ -207,7 +207,7 @@ describe('KCandleContractProxy', () => {
     const series = await new KCandleContractProxy(BASE_URL, signedInSessionStorage())
       .findKCandleContractSeries(loadPlanChoosing(aggregationIntervalChoiceOf('1m')))
 
-    expect(series.latestContractPrices).toBeNull()
+    expect(series.latestContractCloses).toBeNull()
   })
 
   it('被拒絕時把後端說的原因包成可轉達的錯誤', async () => {

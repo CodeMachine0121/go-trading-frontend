@@ -1,5 +1,5 @@
 import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
-import { KCandleContractPricesDto } from '~/domain/models/dto/k-candle-contract-prices-dto'
+import { ContractPriceClosesVo } from '~/domain/models/vo/contract-price-closes-vo'
 import type { AggregationIntervalVo } from '~/domain/models/vo/aggregation-interval-vo'
 import type { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 
@@ -18,7 +18,7 @@ export function kCandleContractSeriesOf(
     interval,
     latest === undefined
       ? null
-      : new KCandleContractPricesDto(
+      : new ContractPriceClosesVo(
           latest.markPriceLine.close,
           latest.indexPriceLine?.close ?? null,
           latest.premiumIndexLine?.close ?? null,

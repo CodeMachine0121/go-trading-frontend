@@ -7,7 +7,7 @@ import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { KCandle } from '~/domain/models/entities/k-candle'
-import { KCandleContractPricesDto } from '~/domain/models/dto/k-candle-contract-prices-dto'
+import { ContractPriceClosesVo } from '~/domain/models/vo/contract-price-closes-vo'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
 import { InFlightRequestSharing } from '~/infrastructure/proxy/in-flight-request-sharing'
 
@@ -105,7 +105,7 @@ export class KCandleContractProxy extends BackendApiProxy implements IKCandleCon
         aggregationIntervalOf(kCandleContractSeriesWire.interval),
         latest === undefined
           ? null
-          : new KCandleContractPricesDto(
+          : new ContractPriceClosesVo(
               new Decimal(latest.markClose),
               this.readOptionalLine(
                 latest.indexOpen, latest.indexHigh, latest.indexLow, latest.indexClose)?.close ?? null,

@@ -3,6 +3,7 @@ import type { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contra
 import { KCandleSeriesVo } from '~/domain/models/vo/k-candle-series-vo'
 import { KCandleSeriesDomain } from '~/domain/models/domains/k-candle-series-domain'
 import { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
+import { KCandleContractPricesDto } from '~/domain/models/dto/k-candle-contract-prices-dto'
 
 /**
  * Domain Model：一段取回的彙總合約 K 線，以及它變成圖表要畫的東西的過程。
@@ -22,6 +23,7 @@ export class KCandleContractSeriesDomain {
       new KCandleSeriesVo(this.kCandleContractSeriesVo.kCandles, this.kCandleContractSeriesVo.interval),
       this.kCandleChartLoadPlanVo,
     ).toDto()
+    const closes = this.kCandleContractSeriesVo.latestContractCloses
 
     return new KCandleChartDto(
       chart.symbol,
@@ -31,7 +33,9 @@ export class KCandleContractSeriesDomain {
       chart.kCandles,
       chart.aggregationIntervalChoice,
       // 行情摘要要說的三條價格線，取自最新那一根：畫面因此不必為它另外再問一次。
-      this.kCandleContractSeriesVo.latestContractPrices,
+      closes === null
+        ? null
+        : new KCandleContractPricesDto(closes.markPrice, closes.indexPrice, closes.premiumIndex, closes.openTime),
     )
   }
 }
