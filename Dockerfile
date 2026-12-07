@@ -23,7 +23,15 @@ RUN bunx nuxt prepare
 # 映像檔是綁定環境的:換後端網址要重新 build,改 ConfigMap 重啟沒有用。
 #
 # 這是自架前端跟另外兩個服務唯一不同的地方,值得記住。
-ARG NUXT_PUBLIC_BACKEND_BASE_URL=https://trading-api.coding-afternoon.com
+#
+# 預設是同源的 /api:叢集裡 Traefik 把 go-trading.coding-afternoon.com/api/* 去掉 /api
+# 轉給交易服務(go-trading-deploy 的 go-trading/same-origin-api-ingress.yaml),
+# 瀏覽器因此不必在每一發請求前先送 CORS 預檢。
+#
+# 單獨 `docker run` 這個映像檔時前面沒有 Traefik,/api 會被 nginx 回 502。
+# 本機要接自己的後端就在 build 時覆寫:
+#   docker build --build-arg NUXT_PUBLIC_BACKEND_BASE_URL=http://localhost:8080 -t go-trading-frontend .
+ARG NUXT_PUBLIC_BACKEND_BASE_URL=/api
 ENV NUXT_PUBLIC_BACKEND_BASE_URL=${NUXT_PUBLIC_BACKEND_BASE_URL}
 
 RUN bun run generate
