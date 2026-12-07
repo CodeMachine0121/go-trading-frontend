@@ -118,3 +118,13 @@ flowchart TD
   - 請求訊號透傳至 `ChartIndicatorApplication` → `ChartIndicatorService` → `IIndicatorCalculationProxy` → `IndicatorCalculationProxy` → `BackendApiProxy`。
 - **靜默處理主動中止**：`catch` 區分 `RequestAbortedError`（或已中止／非最新序號）並靜默結束，不清空新線、不顯示錯誤紅字；超時則由 `BackendRequestTimeoutError`（屬 `LocalizedError`）正常呈現在該筆指標旁。
 - **超時上限**：`IndicatorCalculationProxy` 針對 `/indicator-calculations` 與 `/contract-indicator-calculations` 覆寫超時上限為 180 秒，與後端最長含訂單流歷史壓縮檔下載的執行時間對齊。
+
+---
+
+## Amendment 2026-12-07 — hidden indicators and the concurrency limit
+
+Hidden indicators are no longer calculated (decision S5-D2). Hiding an indicator whose calculation is
+queued or in flight calls the existing `abortCalculation(appliedIndicatorId)`, which releases its
+`ConcurrencyLimiter(3)` slot and its backend sandbox slot at once; it is marked stale and recalculated when
+shown again. Fewer live-edge recalculations (one per chart bar instead of one per minute) also lower the
+steady-state load on the limiter. Design: `.sdd/2026-12-07-live-k-candle-sse-performance/ARCH.md` §2.4.

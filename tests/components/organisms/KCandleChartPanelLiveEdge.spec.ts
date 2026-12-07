@@ -54,12 +54,14 @@ function buildKCandle(openTime: string, closePrice: string): KCandle {
   )
 }
 
-function buildKCandleProxy(): IKCandleProxy {
+function buildKCandleProxy(
+  interval = '1m', openTimes: [string, string] = [OLDEST_OPEN_TIME, LATEST_OPEN_TIME],
+): IKCandleProxy {
   return {
     findKCandleSeries: vi.fn().mockResolvedValue(seriesOf([
-      buildKCandle(OLDEST_OPEN_TIME, '105'),
-      buildKCandle(LATEST_OPEN_TIME, '110'),
-    ])),
+      buildKCandle(openTimes[0], '105'),
+      buildKCandle(openTimes[1], '110'),
+    ], interval)),
     findKCandlesInRange: vi.fn(),
     saveKCandle: vi.fn(),
     updateKCandle: vi.fn(),
@@ -87,7 +89,7 @@ function controllableFeed() {
   return { followKCandles, report }
 }
 
-async function mountPanel() {
+async function mountPanel(interval = '1m', openTimes?: [string, string]) {
   const feed = controllableFeed()
   const calculateIndicator = vi.fn().mockResolvedValue(new IndicatorCalculation(
     'BTCUSDT', '5m', 1, 'float', [new IndicatorValueVo('均價', [115])]))
@@ -98,7 +100,7 @@ async function mountPanel() {
   const wrapper = mount(KCandleChartPanel, {
     props: {
       kCandleChartApplication: new KCandleChartApplication(
-        new KCandleChartService(buildKCandleProxy(), buildKCandleContractProxy())),
+        new KCandleChartService(buildKCandleProxy(interval, openTimes), buildKCandleContractProxy())),
       tradingSymbolApplication: buildTradingSymbolApplication(),
       liveKCandleApplication: buildLiveKCandleApplication({ followKCandles: feed.followKCandles }),
       chartIndicatorApplication: buildChartIndicatorApplication({ calculateIndicator, recalculateIndicator }),
@@ -167,13 +169,72 @@ describe('在看現在，就算到現在', () => {
     const calculationsSoFar = calculateIndicator.mock.calls.length
     const recalculationsSoFar = recalculateIndicator.mock.calls.length
 
-    for (const _ of [1, 2, 3]) {
-      feed.report('closed')
+    for (const openTime of ['2026-09-03T11:55:00.000Z', '2026-09-03T11:56:00.000Z', '2026-09-03T11:57:00.000Z']) {
+      feed.report('closed', openTime)
       await flushPromises()
     }
 
     expect(recalculateIndicator.mock.calls.length).toBe(recalculationsSoFar + 3)
     expect(calculateIndicator.mock.calls.length).toBe(calculationsSoFar)
+  })
+
+  it('同一分鐘說了好幾次走完：只重算一次', async () => {
+    const { wrapper, recalculateIndicator, feed } = await mountPanel()
+    await look(wrapper, SHOWING_NOW)
+    const recalculationsSoFar = recalculateIndicator.mock.calls.length
+
+    for (const _ of [1, 2, 3]) {
+      feed.report('closed')
+      await flushPromises()
+    }
+
+    expect(recalculateIndicator.mock.calls.length).toBe(recalculationsSoFar + 1)
+  })
+
+  it.each([
+    {
+      interval: '1h',
+      openTimes: ['2026-09-03T09:00:00.000Z', '2026-09-03T11:00:00.000Z'] as [string, string],
+      inside: ['2026-09-03T11:01:00.000Z', '2026-09-03T11:30:00.000Z', '2026-09-03T11:58:00.000Z'],
+      last: '2026-09-03T11:59:00.000Z',
+    },
+    {
+      interval: '1d',
+      openTimes: ['2026-09-01T00:00:00.000Z', '2026-09-03T00:00:00.000Z'] as [string, string],
+      inside: ['2026-09-03T11:01:00.000Z', '2026-09-03T11:59:00.000Z', '2026-09-03T23:58:00.000Z'],
+      last: '2026-09-03T23:59:00.000Z',
+    },
+  ])('看 $interval 一根時：那一根裡每一分鐘走完都不重算，最後一分鐘走完才重算一次', async ({ interval, openTimes, inside, last }) => {
+    const { wrapper, recalculateIndicator, feed } = await mountPanel(interval, openTimes)
+    await look(wrapper, SHOWING_NOW)
+    const recalculationsSoFar = recalculateIndicator.mock.calls.length
+
+    for (const openTime of inside) {
+      feed.report('closed', openTime)
+      await flushPromises()
+    }
+    expect(recalculateIndicator.mock.calls.length).toBe(recalculationsSoFar)
+
+    feed.report('closed', last)
+    await flushPromises()
+
+    expect(recalculateIndicator.mock.calls.length).toBe(recalculationsSoFar + 1)
+  })
+
+  it('收起來的那一支不跟著重算，只有看得到的那一支重算', async () => {
+    const { wrapper, recalculateIndicator, feed } = await mountPanel()
+    // 同一支再套一次：兩筆都在圖上。
+    await wrapper.get('[data-testid="chart-indicator-picker"]').setValue('7')
+    await flushPromises()
+    await wrapper.get('[data-testid="toggle-indicator-visibility-1"]').trigger('click')
+    await flushPromises()
+    await look(wrapper, SHOWING_NOW)
+    const recalculationsSoFar = recalculateIndicator.mock.calls.length
+
+    feed.report('closed')
+    await flushPromises()
+
+    expect(recalculateIndicator.mock.calls.length).toBe(recalculationsSoFar + 1)
   })
 
   it('往回拖一點但最新那一根還看得見，仍然算到現在', async () => {

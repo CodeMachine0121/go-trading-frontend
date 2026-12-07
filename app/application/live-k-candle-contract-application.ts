@@ -18,8 +18,9 @@ export class LiveKCandleContractApplication {
     symbol: string,
     chart: KCandleChartDto,
     onReport: (report: LiveKCandleReportDto) => void,
+    onCatchUpNeeded?: () => void,
   ): LiveKCandleFollowingDto {
-    return this.liveKCandleService.followKCandles(symbol, chart, onReport)
+    return this.liveKCandleService.followKCandles(symbol, chart, onReport, onCatchUpNeeded)
   }
 
   /** 合約圖表上該說的那一句話，至多一句。 */

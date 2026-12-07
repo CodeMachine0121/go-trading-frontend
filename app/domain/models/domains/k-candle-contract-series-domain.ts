@@ -20,24 +20,10 @@ export class KCandleContractSeriesDomain {
 
   toDto(): KCandleChartDto {
     const chart = new KCandleSeriesDomain(
-      new KCandleSeriesVo(
-        this.kCandleContractSeriesVo.kCandleContracts.map(
-          kCandleContract => kCandleContract.toKCandle()),
-        this.kCandleContractSeriesVo.interval,
-      ),
+      new KCandleSeriesVo(this.kCandleContractSeriesVo.kCandles, this.kCandleContractSeriesVo.interval),
       this.kCandleChartLoadPlanVo,
     ).toDto()
-
-    // 行情摘要要說的三條價格線，取自最新那一根：畫面因此不必為它另外再問一次。
-    const latestKCandleContract = this.kCandleContractSeriesVo.kCandleContracts.at(-1)
-    const latestContractPrices = latestKCandleContract === undefined
-      ? null
-      : new KCandleContractPricesDto(
-          latestKCandleContract.markPriceLine.close,
-          latestKCandleContract.indexPriceLine?.close ?? null,
-          latestKCandleContract.premiumIndexLine?.close ?? null,
-          latestKCandleContract.openTime,
-        )
+    const closes = this.kCandleContractSeriesVo.latestContractCloses
 
     return new KCandleChartDto(
       chart.symbol,
@@ -46,7 +32,10 @@ export class KCandleContractSeriesDomain {
       chart.coveredEndTime,
       chart.kCandles,
       chart.aggregationIntervalChoice,
-      latestContractPrices,
+      // 行情摘要要說的三條價格線，取自最新那一根：畫面因此不必為它另外再問一次。
+      closes === null
+        ? null
+        : new KCandleContractPricesDto(closes.markPrice, closes.indexPrice, closes.premiumIndex, closes.openTime),
     )
   }
 }

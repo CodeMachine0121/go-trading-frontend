@@ -46,9 +46,13 @@ function buildKCandleProxy(): IKCandleProxy {
 /** 一條由測試決定何時說話的通道。 */
 function controllableFeed() {
   const listeners: ((update: LiveKCandleUpdate) => void)[] = []
+  const resumeListeners: ((pausedSince: Date) => void)[] = []
   const stopped = { count: 0 }
-  const followKCandles: ILiveKCandleProxy['followKCandles'] = (_symbol, onUpdate) => {
+  const followKCandles: ILiveKCandleProxy['followKCandles'] = (_symbol, onUpdate, onResume) => {
     listeners.push(onUpdate)
+    if (onResume !== undefined) {
+      resumeListeners.push(onResume)
+    }
 
     return () => {
       stopped.count += 1
@@ -65,7 +69,14 @@ function controllableFeed() {
     }
   }
 
-  return { followKCandles, report, stopped, followerCount: () => listeners.length }
+  /** 分頁從背景回來、通道從暫停接回：說一聲是從何時開始暫停的。 */
+  function resume(pausedSince: Date) {
+    for (const listener of resumeListeners) {
+      listener(pausedSince)
+    }
+  }
+
+  return { followKCandles, report, resume, stopped, followerCount: () => listeners.length }
 }
 
 async function mountPanel(
@@ -464,5 +475,36 @@ describe('跟著市場走的時候往左接上一段', () => {
     const latest = wrapper.findComponent(KCandleChart).props('chart')?.kCandles.at(-1)
     expect(latest?.close.toString()).toBe('122')
     expect(latest?.volume.toString()).toBe('1')
+  })
+})
+
+describe('分頁從背景回來', () => {
+  it('暫停期間圖上走完了一根：照目前這一段補取一次，畫面不重新擺位', async () => {
+    const feed = controllableFeed()
+    const findKCandleSeries = vi.fn().mockResolvedValue(
+      seriesOf([buildKCandle('2026-09-03T11:55:00.000Z', '110')]))
+    const { wrapper } = await mountPanel(feed, { findKCandleSeries })
+    const before = wrapper.findComponent(KCandleChart).props('drawnRange')
+    expect(findKCandleSeries).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(new Date('2026-09-03T12:05:00.000Z'))
+    feed.resume(new Date('2026-09-03T12:01:00.000Z'))
+    await flushPromises()
+
+    expect(findKCandleSeries).toHaveBeenCalledTimes(2)
+    expect(wrapper.findComponent(KCandleChart).props('drawnRange')).toEqual(before)
+  })
+
+  it('暫停期間還在同一根裡：什麼都不補', async () => {
+    const feed = controllableFeed()
+    const findKCandleSeries = vi.fn().mockResolvedValue(
+      seriesOf([buildKCandle('2026-09-03T11:55:00.000Z', '110')]))
+    await mountPanel(feed, { findKCandleSeries })
+
+    vi.setSystemTime(new Date('2026-09-03T12:05:40.000Z'))
+    feed.resume(new Date('2026-09-03T12:05:10.000Z'))
+    await flushPromises()
+
+    expect(findKCandleSeries).toHaveBeenCalledTimes(1)
   })
 })

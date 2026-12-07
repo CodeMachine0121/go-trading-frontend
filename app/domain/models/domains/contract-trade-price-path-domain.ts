@@ -1,5 +1,5 @@
 import type { ContractTradeRecordDto } from '~/domain/models/dto/contract-trade-record-dto'
-import type { KCandleContract } from '~/domain/models/entities/k-candle-contract'
+import type { KCandle } from '~/domain/models/entities/k-candle'
 import { KCandleChartLoadPlanVo } from '~/domain/models/vo/k-candle-chart-load-plan-vo'
 import { FittingAggregationIntervalDomain } from '~/domain/models/domains/fitting-aggregation-interval-domain'
 import { TradePricePathDto } from '~/domain/models/dto/trade-price-path-dto'
@@ -38,8 +38,8 @@ export class ContractTradePricePathDomain {
     )
   }
 
-  toDto(kCandleContracts: readonly KCandleContract[]): TradePricePathDto {
-    if (kCandleContracts.length === 0) {
+  toDto(kCandles: readonly KCandle[]): TradePricePathDto {
+    if (kCandles.length === 0) {
       return new TradePricePathDto([], [], [], NO_MARKET_DATA_MESSAGE)
     }
 
@@ -52,12 +52,12 @@ export class ContractTradePricePathDomain {
     ]
 
     return new TradePricePathDto(
-      kCandleContracts.map(kCandleContract => new TradePricePathCandleDto(
-        kCandleContract.openTime,
-        kCandleContract.open,
-        kCandleContract.high,
-        kCandleContract.low,
-        kCandleContract.close,
+      kCandles.map(kCandle => new TradePricePathCandleDto(
+        kCandle.openTime,
+        kCandle.open,
+        kCandle.high,
+        kCandle.low,
+        kCandle.close,
       )),
       this.record.fills.map(fill => new TradePricePathMarkerDto(
         fill.filledAt,

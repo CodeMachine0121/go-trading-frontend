@@ -2,6 +2,8 @@
 import { formatWallClockTickMark } from '~/utilities/chart-tick-mark-format'
 import type { IChartApi, IPriceLine, ISeriesApi, MouseEventParams, SeriesType, TickMarkType, Time, UTCTimestamp } from 'lightweight-charts'
 import type { ChartIndicatorDto } from '~/domain/models/dto/chart-indicator-dto'
+import type { IndicatorLevelDto } from '~/domain/models/dto/indicator-level-dto'
+import type { IndicatorPointDto } from '~/domain/models/dto/indicator-point-dto'
 import type { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
 import type { KCandleDto } from '~/domain/models/dto/k-candle-dto'
 import type { DrawnKCandleRangeVo } from '~/domain/models/vo/drawn-k-candle-range-vo'
@@ -137,8 +139,18 @@ const createSeriesFor = shallowRef<((drawing: KCandleChartDrawing) => void) | nu
 
 // 指標畫在圖上的東西，記著才收得掉：繪圖函式庫沒有「清掉全部指標」這種呼叫，
 // 得逐一交回它給的把手。少收一次，上一批指標就會留在圖上與新的疊在一起。
-const indicatorPriceLines = shallowRef<IPriceLine[]>([])
-const indicatorSeriesApis = shallowRef<ISeriesApi<'Line'>[]>([])
+//
+// 以「哪一次套用的哪一條線」為鍵（同一支策略腳本可以套用兩次，所以要帶套用的編號），
+// 連同畫上去時的樣子一起記著：下一批來時只動真的變了的那幾條。
+// 一般的 const：它們是畫布上的把手，不是畫面要追蹤的狀態。
+const indicatorPriceLines = new Map<string, { handle: IPriceLine, level: IndicatorLevelDto, color: string }>()
+const indicatorSeriesApis = new Map<string, {
+  handle: ISeriesApi<'Line'>
+  points: readonly IndicatorPointDto[]
+  color: string
+}>()
+/** 讀過的顏色，以 token 為鍵。外觀換了就清空（見 paintWithCurrentTheme）。 */
+const cachedColors = new Map<string, string>()
 const addLineSeries = shallowRef<((color: string) => ISeriesApi<'Line'>) | null>(null)
 const applyTimeZoneFormatting = shallowRef<(() => void) | null>(null)
 const applyPriceScale = shallowRef<(() => void) | null>(null)
@@ -165,9 +177,19 @@ let pointerHeld = false
 /**
  * 顏色一律從 token 展開出來的 CSS 變數讀，不在這裡寫死色碼——
  * 繪圖函式庫吃的是實際的顏色字串，而 token 是那些字串唯一的來源。
+ *
+ * 讀一次就記著：解析樣式不便宜，而即時更新每一則都要上色，外觀卻很少換。
  */
 function readColor(host: HTMLElement, tokenName: string): string {
-  return getComputedStyle(host).getPropertyValue(tokenName).trim()
+  const cached = cachedColors.get(tokenName)
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const color = getComputedStyle(host).getPropertyValue(tokenName).trim()
+  cachedColors.set(tokenName, color)
+
+  return color
 }
 
 /**
@@ -279,16 +301,29 @@ function drawChartChange(nextChart: KCandleChartDto | null, previousChart: KCand
   const nextKCandles = nextChart.kCandles
   const lastPreviousIndex = previousKCandles.length - 1
   const grownBy = nextKCandles.length - previousKCandles.length
-  // 「只動了尾巴」要連前面每一根都畫得一模一樣才算：只比根數與頭尾時刻，
-  // 接上右邊那一段時被後端改過的那幾根就畫不出來。同一個物件就不必逐欄比。
-  const onlyTheTailChanged = lastPreviousIndex >= 0
+  const tailLinesUp = lastPreviousIndex >= 0
     && (grownBy === 0 || grownBy === 1)
     && nextKCandles[lastPreviousIndex]?.openTime.getTime() === previousKCandles[lastPreviousIndex]?.openTime.getTime()
-    && previousKCandles.slice(0, lastPreviousIndex).every((kCandle, index) => {
+  // 兩批都是由同一批取回來的圖只在尾巴長出來的，而且尾巴前面那一根還是同一個物件：
+  // 前面每一根就都是同一個物件，不必逐根比。後一個條件擋的是「同一批又被重新跟了一次」——
+  // 那時兩條跟盤各自長出來的幾根，起始時刻相同、內容卻不同。
+  const sharesTheLivePrefix = nextChart.liveBase !== null
+    && (nextChart.liveBase === previousChart || nextChart.liveBase === previousChart.liveBase)
+    && (lastPreviousIndex === 0 || nextKCandles[lastPreviousIndex - 1] === previousKCandles[lastPreviousIndex - 1])
+  // 否則「只動了尾巴」要連前面每一根都畫得一模一樣才算：只比根數與頭尾時刻，
+  // 接上右邊那一段時被後端改過的那幾根就畫不出來。同一個物件就不必逐欄比。
+  const drawsTheSamePrefix = () => {
+    for (let index = 0; index < lastPreviousIndex; index += 1) {
+      const kCandle = previousKCandles[index]!
       const nextKCandle = nextKCandles[index]
+      if (nextKCandle === undefined || (nextKCandle !== kCandle && !nextKCandle.drawsLike(kCandle))) {
+        return false
+      }
+    }
 
-      return nextKCandle !== undefined && (nextKCandle === kCandle || nextKCandle.drawsLike(kCandle))
-    })
+    return true
+  }
+  const onlyTheTailChanged = tailLinesUp && (sharesTheLivePrefix || drawsTheSamePrefix())
 
   if (onlyTheTailChanged) {
     // 右邊多一根時，看得到最新那一根的圖會自己往右挪一格——那不是使用者的動作。
@@ -341,10 +376,16 @@ function reportLatestVisibility() {
 /**
  * 把已經算好的指標疊上去：每條水平線一條價格線，每條曲線一個線圖。
  *
- * 一律先整批收掉再重畫。逐條比對誰還在、誰換了顏色會快一點，
- * 但那需要在這裡記住上一批長什麼樣——而畫面記住的每一份狀態，都是一份會與真相分岔的複本。
+ * **只動變了的那幾條。** 套用、移除、換色、算完一支，每一次都會交來整批；
+ * 全部收掉再重畫，等於每一次都把每一條曲線的幾百個點重交一遍。所以照鍵比對：
+ * 不見了的收掉、新來的畫上、顏色換了的就地換色、點換了的就地換點，其餘不碰。
+ *
+ * 「沒變」不能看指標那一份是不是同一個物件——配色每一輪都會把每一條線重組一次。
+ * 看的是點是不是同一串（重算才會換）、值與名稱、以及實際的顏色。
+ *
+ * `forceRedraw` 給換外觀與換時區用：那時每一條線抄進畫布的顏色或時間都舊了。
  */
-function drawIndicators() {
+function drawIndicators(forceRedraw = false) {
   const host = chartHost.value
   const priceLineHost = seriesApi.value
   const addSeriesForLine = addLineSeries.value
@@ -354,34 +395,71 @@ function drawIndicators() {
     return
   }
 
-  for (const priceLine of indicatorPriceLines.value) {
-    priceLineHost.removePriceLine(priceLine)
-  }
-  indicatorPriceLines.value = []
-
-  for (const indicatorSeries of indicatorSeriesApis.value) {
-    chartApi.value?.removeSeries(indicatorSeries)
-  }
-  indicatorSeriesApis.value = []
+  const pointsOf = (points: readonly IndicatorPointDto[]) => points.map(point => ({
+    time: wallClockSecondsOf(point.openTime, timeZone),
+    value: point.value,
+  }))
+  const drawnLevelKeys = new Set<string>()
+  const drawnSeriesKeys = new Set<string>()
 
   for (const indicator of indicators) {
     for (const level of indicator.levels) {
-      indicatorPriceLines.value.push(priceLineHost.createPriceLine({
-        price: level.value,
-        color: readColor(host, level.colorToken),
-        lineWidth: 2,
-        title: level.indicatorName,
-      }))
+      const key = `${indicator.appliedIndicatorId}:${level.lineKey}`
+      const color = readColor(host, level.colorToken)
+      const drawn = indicatorPriceLines.get(key)
+      drawnLevelKeys.add(key)
+      if (!forceRedraw && drawn !== undefined && drawn.color === color
+        && drawn.level.value === level.value && drawn.level.indicatorName === level.indicatorName) {
+        continue
+      }
+
+      if (drawn !== undefined) {
+        priceLineHost.removePriceLine(drawn.handle)
+      }
+      indicatorPriceLines.set(key, {
+        handle: priceLineHost.createPriceLine({
+          price: level.value,
+          color,
+          lineWidth: 2,
+          title: level.indicatorName,
+        }),
+        level,
+        color,
+      })
     }
 
     for (const indicatorSeries of indicator.series) {
-      const addedSeries = addSeriesForLine(readColor(host, indicatorSeries.colorToken))
+      const key = `${indicator.appliedIndicatorId}:${indicatorSeries.lineKey}`
+      const color = readColor(host, indicatorSeries.colorToken)
+      const drawn = indicatorSeriesApis.get(key)
+      drawnSeriesKeys.add(key)
+      if (drawn === undefined) {
+        const addedSeries = addSeriesForLine(color)
+        addedSeries.setData(pointsOf(indicatorSeries.points))
+        indicatorSeriesApis.set(key, { handle: addedSeries, points: indicatorSeries.points, color })
+        continue
+      }
 
-      addedSeries.setData(indicatorSeries.points.map(point => ({
-        time: wallClockSecondsOf(point.openTime, timeZone),
-        value: point.value,
-      })))
-      indicatorSeriesApis.value.push(addedSeries)
+      if (forceRedraw || drawn.color !== color) {
+        drawn.handle.applyOptions({ color })
+      }
+      if (forceRedraw || drawn.points !== indicatorSeries.points) {
+        drawn.handle.setData(pointsOf(indicatorSeries.points))
+      }
+      indicatorSeriesApis.set(key, { handle: drawn.handle, points: indicatorSeries.points, color })
+    }
+  }
+
+  for (const [key, drawn] of indicatorPriceLines) {
+    if (!drawnLevelKeys.has(key)) {
+      priceLineHost.removePriceLine(drawn.handle)
+      indicatorPriceLines.delete(key)
+    }
+  }
+  for (const [key, drawn] of indicatorSeriesApis) {
+    if (!drawnSeriesKeys.has(key)) {
+      chartApi.value?.removeSeries(drawn.handle)
+      indicatorSeriesApis.delete(key)
     }
   }
 }
@@ -491,7 +569,8 @@ onMounted(async () => {
   createSeriesFor.value = (nextDrawing: KCandleChartDrawing) => {
     if (seriesApi.value !== null) {
       // 主序列被換掉時，掛在它身上的價格線也跟著沒了——把手留著只會在下次收掉時對空氣操作。
-      indicatorPriceLines.value = []
+      // 忘掉它們，接下來那一次重畫會在新的主序列上重新掛回去。
+      indicatorPriceLines.clear()
       createdChart.removeSeries(seriesApi.value)
     }
 
@@ -595,7 +674,7 @@ onMounted(async () => {
 watch(() => chart, drawChartChange)
 
 // 套用了一支、移除了一支、或換了某條線的顏色：K 線一根都沒變，只要重畫指標。
-watch(() => indicators, drawIndicators)
+watch(() => indicators, () => drawIndicators())
 
 // 外面要求擺到某一段（按快捷區間、跳到最新、換一批）時，只需要移動位置。
 watch(() => drawnRange, applyDrawnRange)
@@ -605,6 +684,7 @@ watch(() => drawnRange, applyDrawnRange)
 watch(() => timeZone, () => {
   applyTimeZoneFormatting.value?.()
   redrawKCandles()
+  drawIndicators(true)
 })
 
 // 價格軸怎麼標、要不要自動縮放：只是換軸的說法，不重新取、不重畫 K 線。
@@ -625,8 +705,8 @@ watch(() => drawing, (nextDrawing) => {
 /**
  * 圖框本身的顏色：底色、格線、軸線、軸上的字。
  *
- * 它們與 K 線分開上色，因為 K 線的顏色每畫一批就重讀一次（見 rowsOf），
- * 圖框卻只在建立時與外觀換掉時才需要讀。
+ * 它們與 K 線分開上色，因為 K 線每畫一批就上一次色（見 rowsOf），
+ * 圖框卻只在建立時與外觀換掉時才需要上色。
  */
 function paintChartFrame() {
   const host = chartHost.value
@@ -656,10 +736,12 @@ function paintChartFrame() {
 /**
  * 外觀換了：畫布上抄進去的每一個顏色都是舊的那一組，全部重讀一次。
  *
- * K 線與指標連資料一起重畫——它們的顏色是逐根、逐條交給函式庫的，
- * 沒有一個「換色」的呼叫可以只換顏色。資料一根都沒變，所以不會回頭去取任何東西。
+ * 記著的顏色先全部丟掉。K 線連資料一起重畫——它們的顏色是逐根交給函式庫的，
+ * 沒有一個「換色」的呼叫可以只換顏色；指標每一條都重畫一次。
+ * 資料一根都沒變，所以不會回頭去取任何東西。
  */
 function paintWithCurrentTheme() {
+  cachedColors.clear()
   paintChartFrame()
 
   const host = chartHost.value
@@ -669,6 +751,7 @@ function paintWithCurrentTheme() {
   }
 
   redrawKCandles()
+  drawIndicators(true)
 }
 
 useThemeChange(paintWithCurrentTheme)
@@ -688,8 +771,9 @@ onBeforeUnmount(() => {
   chartApi.value = null
   seriesApi.value = null
   // 整張圖都收掉了，這些把手指向的東西已經不存在——留著只會讓下次繪製對空氣操作。
-  indicatorPriceLines.value = []
-  indicatorSeriesApis.value = []
+  indicatorPriceLines.clear()
+  indicatorSeriesApis.clear()
+  cachedColors.clear()
   volumeSeriesApi.value = null
   addLineSeries.value = null
 })

@@ -22,26 +22,17 @@ export class KCandleDomain {
    * 而把它講成零，畫面上會出現一個看起來很篤定的 `0.00%`。
    */
   priceChangePercent(): Decimal | null {
-    if (this.kCandle.open.isZero()) {
-      return null
-    }
-
-    return this.priceChange().dividedBy(this.kCandle.open).times(100)
+    return this.percentOf(this.priceChange())
   }
 
   trend(): KCandleTrendVo {
-    const priceChange = this.priceChange()
-
-    if (priceChange.isPositive() && !priceChange.isZero()) {
-      return new KCandleTrendVo('up', new LocalizedTextVo('上漲', 'Up'), 'success')
-    }
-    if (priceChange.isNegative()) {
-      return new KCandleTrendVo('down', new LocalizedTextVo('下跌', 'Down'), 'danger')
-    }
-    return new KCandleTrendVo('flat', new LocalizedTextVo('持平', 'Flat'), 'neutral')
+    return this.trendOf(this.priceChange())
   }
 
+  /** 漲跌只算一次：一根要交出去的三個數字都從同一個漲跌來。 */
   toDto(): KCandleDto {
+    const priceChange = this.priceChange()
+
     return new KCandleDto(
       this.kCandle.symbol,
       this.kCandle.openTime,
@@ -53,9 +44,27 @@ export class KCandleDomain {
       this.kCandle.quoteVolume,
       this.kCandle.takerBuyBaseVolume,
       this.kCandle.takerBuyQuoteVolume,
-      this.trend(),
-      this.priceChange(),
-      this.priceChangePercent(),
+      this.trendOf(priceChange),
+      priceChange,
+      this.percentOf(priceChange),
     )
+  }
+
+  private percentOf(priceChange: Decimal): Decimal | null {
+    if (this.kCandle.open.isZero()) {
+      return null
+    }
+
+    return priceChange.dividedBy(this.kCandle.open).times(100)
+  }
+
+  private trendOf(priceChange: Decimal): KCandleTrendVo {
+    if (priceChange.isPositive() && !priceChange.isZero()) {
+      return new KCandleTrendVo('up', new LocalizedTextVo('上漲', 'Up'), 'success')
+    }
+    if (priceChange.isNegative()) {
+      return new KCandleTrendVo('down', new LocalizedTextVo('下跌', 'Down'), 'danger')
+    }
+    return new KCandleTrendVo('flat', new LocalizedTextVo('持平', 'Flat'), 'neutral')
   }
 }

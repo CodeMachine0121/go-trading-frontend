@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { KCandleContractSeriesDomain } from '~/domain/models/domains/k-candle-contract-series-domain'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../../../fixtures/k-candle-contract-series'
 import { KCandleChartLoadPlanVo } from '~/domain/models/vo/k-candle-chart-load-plan-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { DEFAULT_AGGREGATION_INTERVAL_CHOICE } from '../../../fixtures/aggregation-interval-choice'
@@ -32,7 +32,7 @@ function kCandleContractAt(openTime: string, mark: string, index: string | null,
 
 function chartOf(kCandleContracts: KCandleContract[]) {
   return new KCandleContractSeriesDomain(
-    new KCandleContractSeriesVo(kCandleContracts, aggregationIntervalOf('15m')), LOAD_PLAN).toDto()
+    kCandleContractSeriesOf(kCandleContracts, aggregationIntervalOf('15m')), LOAD_PLAN).toDto()
 }
 
 describe('KCandleContractSeriesDomain 行情摘要的三條價格線', () => {

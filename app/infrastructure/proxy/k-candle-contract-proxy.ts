@@ -6,6 +6,8 @@ import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-se
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
+import { KCandle } from '~/domain/models/entities/k-candle'
+import { ContractPriceClosesVo } from '~/domain/models/vo/contract-price-closes-vo'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
 import { InFlightRequestSharing } from '~/infrastructure/proxy/in-flight-request-sharing'
 
@@ -84,10 +86,34 @@ export class KCandleContractProxy extends BackendApiProxy implements IKCandleCon
       const kCandleContractSeriesWire = await this.requestBackend<KCandleContractSeriesWire>(
         K_CANDLE_CONTRACT_SERIES_ENDPOINT, { query, signal: sharedSignal })
 
+      // 圖只畫成交價：每一根只讀那一條。三條價格線只有最新那一根的收盤用得到。
+      const latest = kCandleContractSeriesWire.kCandles.at(-1)
+
       return new KCandleContractSeriesVo(
-        kCandleContractSeriesWire.kCandles.map(
-          kCandleContractWire => this.toKCandleContract(kCandleContractWire)),
+        kCandleContractSeriesWire.kCandles.map(kCandleContractWire => new KCandle(
+          kCandleContractWire.symbol,
+          new Date(kCandleContractWire.openTime),
+          new Decimal(kCandleContractWire.open),
+          new Decimal(kCandleContractWire.high),
+          new Decimal(kCandleContractWire.low),
+          new Decimal(kCandleContractWire.close),
+          new Decimal(kCandleContractWire.volume),
+          new Decimal(kCandleContractWire.quoteVolume),
+          new Decimal(kCandleContractWire.takerBuyBaseVolume),
+          new Decimal(kCandleContractWire.takerBuyQuoteVolume),
+        )),
         aggregationIntervalOf(kCandleContractSeriesWire.interval),
+        latest === undefined
+          ? null
+          : new ContractPriceClosesVo(
+              new Decimal(latest.markClose),
+              this.readOptionalLine(
+                latest.indexOpen, latest.indexHigh, latest.indexLow, latest.indexClose)?.close ?? null,
+              this.readOptionalLine(
+                latest.premiumIndexOpen, latest.premiumIndexHigh,
+                latest.premiumIndexLow, latest.premiumIndexClose)?.close ?? null,
+              new Date(latest.openTime),
+            ),
       )
     }, signal)
   }

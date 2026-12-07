@@ -18,6 +18,7 @@ import { IndicatorCalculationFieldError } from '~/domain/errors/indicator-calcul
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
+import { StrategyScriptParameterDto } from '~/domain/models/dto/strategy-script-parameter-dto'
 import { buildTradingSymbolApplication } from '../../fixtures/trading-symbol-application'
 import { buildStrategyScriptApplication, buildStoredStrategyScript, buildAdoptedStrategyScript }
   from '../../fixtures/strategy-script-application'
@@ -373,19 +374,109 @@ describe('圖表上的指標：把一支先收起來', () => {
     expect(calculateIndicator).toHaveBeenCalledTimes(1)
   })
 
-  it('收起來的那一支照樣跟著重算，拿回來時線就是最新的', async () => {
-    const { wrapper, calculateIndicator } = await mountPanel()
-    await applyStrategyScript(wrapper, 7)
+  /** 按那一筆的眼睛。 */
+  async function toggleVisibility(wrapper: Awaited<ReturnType<typeof mountPanel>>['wrapper']) {
     await wrapper.get('[data-testid="toggle-indicator-visibility-1"]').trigger('click')
     await flushPromises()
+  }
+
+  function drawnIndicatorIds(wrapper: Awaited<ReturnType<typeof mountPanel>>['wrapper']) {
+    return (wrapper.findComponent(KCandleChart).props('indicators') ?? [])
+      .map(indicator => indicator.appliedIndicatorId)
+  }
+
+  it('收起來之後換了交易標的：不為它重算；拿回來時才以新的交易標的算一次', async () => {
+    const { wrapper, calculateIndicator } = await mountPanel()
+    await applyStrategyScript(wrapper, 7)
+    await toggleVisibility(wrapper)
 
     await pickSymbolInSearch(wrapper, 'ETHUSDT')
     await flushPromises()
     await settle()
+    expect(calculateIndicator).toHaveBeenCalledTimes(1)
+
+    await toggleVisibility(wrapper)
 
     expect(calculateIndicator).toHaveBeenCalledTimes(2)
     expect(calculateIndicator).toHaveBeenLastCalledWith(
       expect.objectContaining({ symbol: 'ETHUSDT' }), expect.any(AbortSignal))
+  })
+
+  it('收起來之後什麼都沒變：拿回來時不重算，線直接回到圖上', async () => {
+    const { wrapper, calculateIndicator } = await mountPanel()
+    await applyStrategyScript(wrapper, 7)
+    await toggleVisibility(wrapper)
+    expect(drawnIndicatorIds(wrapper)).toEqual([])
+
+    await toggleVisibility(wrapper)
+
+    expect(calculateIndicator).toHaveBeenCalledTimes(1)
+    expect(drawnIndicatorIds(wrapper)).toEqual([1])
+  })
+
+  it('還在算的時候收起來：那一次直接收掉；拿回來時重算', async () => {
+    const pending = Promise.withResolvers<IndicatorCalculation>()
+    const calculateIndicator = vi.fn().mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(aCalculation())
+    const { wrapper } = await mountPanel({ calculateIndicator })
+    await applyStrategyScript(wrapper, 7)
+    const signal = calculateIndicator.mock.calls[0]?.[1] as AbortSignal
+
+    await toggleVisibility(wrapper)
+
+    expect(signal.aborted).toBe(true)
+
+    await toggleVisibility(wrapper)
+    pending.resolve(aCalculation())
+    await flushPromises()
+
+    expect(calculateIndicator).toHaveBeenCalledTimes(2)
+    expect(drawnIndicatorIds(wrapper)).toEqual([1])
+  })
+
+  it('收起來時改了它的值：不算；拿回來時才以新的值算', async () => {
+    const strategyScript = buildStoredStrategyScript(7, '均線', {
+      usage: 'chart', resultType: 'float',
+      parameters: [new StrategyScriptParameterDto('期數', 'lookbackCount', 20)],
+    })
+    const { wrapper, calculateIndicator } = await mountPanel({ strategyScripts: [strategyScript] })
+    await applyStrategyScript(wrapper, 7)
+    await wrapper.get('[data-testid="confirm-pending-indicator"]').trigger('click')
+    await flushPromises()
+    expect(calculateIndicator).toHaveBeenCalledTimes(1)
+    await toggleVisibility(wrapper)
+
+    await openSettings(wrapper, 1)
+    await wrapper.get('[data-testid="applied-parameter-期數"]').setValue('60')
+    await flushPromises()
+    expect(calculateIndicator).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-testid="close-applied-indicator-button"]').trigger('click')
+    await flushPromises()
+
+    await toggleVisibility(wrapper)
+
+    expect(calculateIndicator).toHaveBeenCalledTimes(2)
+  })
+
+  it('過時的那一支拿回來時，新的答案回來之前不畫舊的那一條', async () => {
+    const pending = Promise.withResolvers<IndicatorCalculation>()
+    const calculateIndicator = vi.fn().mockResolvedValueOnce(aCalculation())
+      .mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPanel({ calculateIndicator })
+    await applyStrategyScript(wrapper, 7)
+    await toggleVisibility(wrapper)
+    await pickSymbolInSearch(wrapper, 'ETHUSDT')
+    await flushPromises()
+    await settle()
+
+    await toggleVisibility(wrapper)
+
+    expect(drawnIndicatorIds(wrapper)).toEqual([])
+
+    pending.resolve(aCalculation())
+    await flushPromises()
+
+    expect(drawnIndicatorIds(wrapper)).toEqual([1])
   })
 })
 

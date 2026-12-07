@@ -74,9 +74,9 @@ const aggregationIntervalChoices = ref<AggregationIntervalChoiceDto[]>([])
 const aggregationIntervalChoice = ref<AggregationIntervalChoiceDto>(
   kCandleChartApplication.defaultAggregationIntervalChoice())
 
-const chart = ref<KCandleChartDto | null>(null)
+const chart = shallowRef<KCandleChartDto | null>(null)
 /** 圖上實際要畫的那一段（含右側留白），由領域回答。 */
-const drawnRange = ref<DrawnKCandleRangeVo | null>(null)
+const drawnRange = shallowRef<DrawnKCandleRangeVo | null>(null)
 
 /**
  * 使用者最後**要求**看的那一段。被拒絕之後換粗細、換合約再試時，
@@ -98,7 +98,7 @@ let viewportController: AbortController | null = null
 /** 目前選著的那一個合約標的的完整樣子，由挑合約那一格交過來。還不知道時是 null。 */
 const selectedContractTradingSymbol = ref<ContractTradingSymbolDto | null>(null)
 /** 最近一則即時更新說了什麼。還沒有任何一則時是 null。 */
-const latestLiveReport = ref<LiveKCandleReportDto | null>(null)
+const latestLiveReport = shallowRef<LiveKCandleReportDto | null>(null)
 /** 正在跟的那一條：怎麼停、怎麼接上一段；沒在跟時是 null。 */
 let following: LiveKCandleFollowingDto | null = null
 /** 手上這批取回來的樣子（沒有併進即時 K 線）。理由與現貨圖表那一份相同。 */
@@ -281,14 +281,27 @@ function followTheMarket(followedChart: KCandleChartDto) {
         return
       }
 
-      // 跟不動了就由提示明說；那一則帶回來的圖就是手上這一張，照樣顯示——
-      // 沒有的是「即時」，不是「圖表」。
+      // 跟不動了就由提示明說；圖照樣顯示手上這一張——沒有的是「即時」，不是「圖表」。
+      // 那一則帶不來任何新的 K 線，不必拿它換掉手上那張圖。
       latestLiveReport.value = report
+      if (!report.isTrading) {
+        return
+      }
+
       chart.value = report.chart
 
       if (report.hasClosedAKCandle) {
         void chartIndicators.recalculateAfterKCandleClosed(report.chart)
       }
+    }, () => {
+      // 背景暫停期間圖上走完了至少一根：照目前這一段重新取一次，不重新擺位。理由與現貨圖表相同。
+      if (generation !== followGeneration) {
+        return
+      }
+
+      void showViewport(new KCandleChartViewportDto(
+        symbol.value, requestedStartTime.value, requestedEndTime.value, loadedChart,
+        aggregationIntervalChoice.value), false)
     })
 }
 
