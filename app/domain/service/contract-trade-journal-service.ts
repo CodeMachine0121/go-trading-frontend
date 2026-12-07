@@ -178,7 +178,7 @@ export class ContractTradeJournalService {
     const pricePath = new ContractTradePricePathDomain(record, new Date())
     const series = await this.kCandleContractProxy.findKCandleContractSeries(pricePath.toLoadPlan())
 
-    return pricePath.toDto(series.kCandleContracts)
+    return pricePath.toDto(series.kCandles)
   }
 
   private async appendFills(

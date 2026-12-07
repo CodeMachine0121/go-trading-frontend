@@ -20,7 +20,7 @@ import { ContractTradeCumulativePoint } from '~/domain/models/entities/contract-
 import { ContractTradeDistributionBucket } from '~/domain/models/entities/contract-trade-distribution-bucket'
 import { TradeSource } from '~/domain/models/entities/trade-source'
 import { ContractTradeMistakeCost } from '~/domain/models/entities/contract-trade-mistake-cost'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../fixtures/k-candle-contract-series'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
 import { TradeRejectedError } from '~/domain/errors/trade-rejected-error'
@@ -1027,7 +1027,7 @@ describe('ContractTradeJournalApplication.getPricePath', () => {
     const { application, recordProxy, kCandleContractProxy } = buildFixture()
     recordProxy.findTrade.mockResolvedValue(buildRecord())
     kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(
-      new KCandleContractSeriesVo([kCandleContract('2026-09-25T06:00:00Z')], { value: '1h' } as never))
+      kCandleContractSeriesOf([kCandleContract('2026-09-25T06:00:00Z')], { value: '1h' } as never))
     const record = await application.getTrade(27)
 
     const pricePath = await application.getPricePath(record)
@@ -1054,7 +1054,7 @@ describe('ContractTradeJournalApplication.getPricePath', () => {
       outcome: closedOutcome({ maximumAdversePrice: null, maximumFavorablePrice: null }),
     }))
     kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(
-      new KCandleContractSeriesVo([kCandleContract('2026-09-25T06:00:00Z')], { value: '1h' } as never))
+      kCandleContractSeriesOf([kCandleContract('2026-09-25T06:00:00Z')], { value: '1h' } as never))
     const record = await application.getTrade(27)
 
     expect((await application.getPricePath(record)).lines.map(line => line.label.in('zh-TW'))).toEqual(['開倉均價'])
@@ -1065,7 +1065,7 @@ describe('ContractTradeJournalApplication.getPricePath', () => {
     vi.setSystemTime(new Date('2026-09-25T07:00:00Z'))
     const { application, recordProxy, kCandleContractProxy } = buildFixture()
     recordProxy.findTrade.mockResolvedValue(buildRecord({ status: 'open', closedAt: null, plannedStopLossPrice: null }))
-    kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(new KCandleContractSeriesVo([], { value: '1m' } as never))
+    kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(kCandleContractSeriesOf([], { value: '1m' } as never))
     const record = await application.getTrade(32)
 
     const pricePath = await application.getPricePath(record)

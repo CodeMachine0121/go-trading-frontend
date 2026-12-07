@@ -14,7 +14,7 @@ import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { LiveKCandleUpdate, type LiveKCandleStatus } from '~/domain/models/entities/live-k-candle-update'
 import type { ContractTradingSymbol } from '~/domain/models/entities/contract-trading-symbol'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../../fixtures/k-candle-contract-series'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rejected-error'
 import { buildTimeZone } from '../../fixtures/time-zone'
@@ -95,7 +95,7 @@ async function mountPanel(
   feed: ReturnType<typeof controllableFeed>,
   contractTradingSymbols: ContractTradingSymbol[] = [buildContractTradingSymbol('BTCUSDT'), buildContractTradingSymbol('ETHUSDT')],
   findKCandleContractSeries = vi.fn().mockImplementation(async ({ symbol }: { symbol: string }) =>
-    new KCandleContractSeriesVo(
+    kCandleContractSeriesOf(
       [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m'))),
 ) {
   const wrapper = mount(KCandleContractChartPanel, {
@@ -164,7 +164,7 @@ describe('合約圖表看著就跟', () => {
 
   it('即時更新只併進圖：不為了它重新取行情', async () => {
     const feed = controllableFeed()
-    const findKCandleContractSeries = vi.fn().mockResolvedValue(new KCandleContractSeriesVo(
+    const findKCandleContractSeries = vi.fn().mockResolvedValue(kCandleContractSeriesOf(
       [buildKCandleContract('BTCUSDT', '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
     await mountPanel(feed, undefined, findKCandleContractSeries)
     const loadsBefore = findKCandleContractSeries.mock.calls.length
@@ -222,7 +222,7 @@ describe('圖放掉時跟盤一起放掉', () => {
         throw new BackendRequestRejectedError('這個合約還沒有資料')
       }
 
-      return new KCandleContractSeriesVo(
+      return kCandleContractSeriesOf(
         [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m'))
     })
     const wrapper = await mountPanel(feed, undefined, findKCandleContractSeries)
@@ -279,7 +279,7 @@ describe('不知道在不在名單上時照常跟', () => {
     const wrapper = mount(KCandleContractChartPanel, {
       props: {
         kCandleChartApplication: new KCandleChartApplication(new KCandleChartService(buildSpotProxy(),
-          buildKCandleContractProxy({ findKCandleContractSeries: vi.fn().mockResolvedValue(new KCandleContractSeriesVo(
+          buildKCandleContractProxy({ findKCandleContractSeries: vi.fn().mockResolvedValue(kCandleContractSeriesOf(
             [buildKCandleContract('BTCUSDT', '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m'))) }))),
         tradingSymbolApplication: new TradingSymbolApplication(new TradingSymbolService(
           { findTradingSymbols: vi.fn() },
@@ -305,7 +305,7 @@ describe('不知道在不在名單上時照常跟', () => {
     const wrapper = mount(KCandleContractChartPanel, {
       props: {
         kCandleChartApplication: new KCandleChartApplication(new KCandleChartService(buildSpotProxy(),
-          buildKCandleContractProxy({ findKCandleContractSeries: vi.fn().mockResolvedValue(new KCandleContractSeriesVo(
+          buildKCandleContractProxy({ findKCandleContractSeries: vi.fn().mockResolvedValue(kCandleContractSeriesOf(
             [buildKCandleContract('BTCUSDT', '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m'))) }))),
         tradingSymbolApplication: new TradingSymbolApplication(new TradingSymbolService(
           { findTradingSymbols: vi.fn() },
@@ -337,7 +337,7 @@ describe('換走又換回來', () => {
         return new Promise(() => {})
       }
 
-      return Promise.resolve(new KCandleContractSeriesVo(
+      return Promise.resolve(kCandleContractSeriesOf(
         [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
     })
     const wrapper = await mountPanel(feed,
@@ -407,7 +407,7 @@ describe('跟不動時明說', () => {
 describe('手上這批從開頭就有 K 線時', () => {
   /** 最早那一根就在手上這批的開頭（8/17）：一般的拖動離左邊很遠，不會去接上一段。 */
   function fullSeries(symbol: string) {
-    return new KCandleContractSeriesVo([
+    return kCandleContractSeriesOf([
       buildKCandleContract(symbol, '2026-08-17T01:00:00.000Z', '60000'),
       buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000'),
     ], aggregationIntervalOf('1h'))
@@ -439,7 +439,7 @@ describe('手上這批從開頭就有 K 線時', () => {
     const feed = controllableFeed()
     const findKCandleContractSeries = vi.fn()
       .mockResolvedValueOnce(fullSeries('BTCUSDT'))
-      .mockResolvedValueOnce(new KCandleContractSeriesVo(
+      .mockResolvedValueOnce(kCandleContractSeriesOf(
         [buildKCandleContract('BTCUSDT', '2026-08-16T23:00:00.000Z', '59000')], aggregationIntervalOf('1h')))
     const wrapper = await mountPanel(feed, undefined, findKCandleContractSeries)
     feed.report('forming', '2026-09-23T12:00:00.000Z', '64050')
@@ -461,7 +461,7 @@ describe('分頁從背景回來', () => {
   it('暫停期間圖上走完了一根：照目前這一段補取一次，畫面不重新擺位', async () => {
     const feed = controllableFeed()
     const findKCandleContractSeries = vi.fn().mockImplementation(async ({ symbol }: { symbol: string }) =>
-      new KCandleContractSeriesVo(
+      kCandleContractSeriesOf(
         [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
     const wrapper = await mountPanel(feed, undefined, findKCandleContractSeries)
     const before = wrapper.findComponent(KCandleChart).props('drawnRange')
@@ -478,7 +478,7 @@ describe('分頁從背景回來', () => {
   it('暫停期間還在同一根裡：什麼都不補', async () => {
     const feed = controllableFeed()
     const findKCandleContractSeries = vi.fn().mockImplementation(async ({ symbol }: { symbol: string }) =>
-      new KCandleContractSeriesVo(
+      kCandleContractSeriesOf(
         [buildKCandleContract(symbol, '2026-09-23T11:45:00.000Z', '64000')], aggregationIntervalOf('15m')))
     await mountPanel(feed, undefined, findKCandleContractSeries)
 

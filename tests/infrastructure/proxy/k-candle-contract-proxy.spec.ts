@@ -159,9 +159,55 @@ describe('KCandleContractProxy', () => {
       .findKCandleContractSeries(loadPlanChoosing(aggregationIntervalChoiceOf('1m')))
 
     expect(series.interval.value).toBe('15m')
-    expect(series.kCandleContracts).toHaveLength(2)
-    expect(series.kCandleContracts[0]?.indexPriceLine).toBeNull()
-    expect(series.kCandleContracts[1]?.markPriceLine.close.toString()).toBe('110.6')
+    expect(series.kCandles.map(kCandle => [
+      kCandle.openTime.toISOString(), kCandle.open.toString(), kCandle.high.toString(), kCandle.low.toString(),
+      kCandle.close.toString(), kCandle.volume.toString(), kCandle.quoteVolume?.toString(),
+      kCandle.takerBuyBaseVolume?.toString(), kCandle.takerBuyQuoteVolume?.toString(),
+    ])).toEqual([
+      ['2026-09-23T08:00:00.000Z', '100', '120', '90', '110.5', '11', '1200', '5', '600'],
+      ['2026-09-23T08:01:00.000Z', '100', '120', '90', '110.5', '11', '1200', '5', '600'],
+    ])
+  })
+
+  it.each([
+    {
+      label: '舊的那一根沒有指數價格與溢價指數、最新那一根有：照最新那一根說',
+      kCandles: [K_CANDLE_CONTRACT_WIRE_BEFORE_THE_LATER_LINES, K_CANDLE_CONTRACT_WIRE],
+      expected: ['110.6', '110.7', '-0.0005', '2026-09-23T08:01:00.000Z'],
+    },
+    {
+      label: '最新那一根沒有、較早那一根有：那兩條是「沒有」，不拿較早那一根的頂替',
+      kCandles: [
+        { ...K_CANDLE_CONTRACT_WIRE, openTime: '2026-09-23T07:59:00Z' },
+        K_CANDLE_CONTRACT_WIRE_BEFORE_THE_LATER_LINES,
+      ],
+      expected: ['110.6', null, null, '2026-09-23T08:00:00.000Z'],
+    },
+    {
+      label: '最新那一根只缺指數價格的開盤：整條當作不在',
+      kCandles: [{ ...K_CANDLE_CONTRACT_WIRE, indexOpen: null }],
+      expected: ['110.6', null, '-0.0005', '2026-09-23T08:01:00.000Z'],
+    },
+  ])('三條價格線只讀最新那一根的收盤：$label', async ({ kCandles, expected }) => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ symbol: 'BTCUSDT', interval: '1m', kCandles }))
+
+    const series = await new KCandleContractProxy(BASE_URL, signedInSessionStorage())
+      .findKCandleContractSeries(loadPlanChoosing(aggregationIntervalChoiceOf('1m')))
+
+    const prices = series.latestContractPrices
+    expect([
+      prices?.markPrice.toString(), prices?.indexPrice?.toString() ?? null,
+      prices?.premiumIndex?.toString() ?? null, prices?.recordedAt.toISOString(),
+    ]).toEqual(expected)
+  })
+
+  it('一根都沒有時沒有三條價格線可說', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ symbol: 'BTCUSDT', interval: '1m', kCandles: [] }))
+
+    const series = await new KCandleContractProxy(BASE_URL, signedInSessionStorage())
+      .findKCandleContractSeries(loadPlanChoosing(aggregationIntervalChoiceOf('1m')))
+
+    expect(series.latestContractPrices).toBeNull()
   })
 
   it('被拒絕時把後端說的原因包成可轉達的錯誤', async () => {

@@ -11,7 +11,7 @@ import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contra
 import type { ITradeJournalSettingProxy } from '~/domain/interface/i-trade-journal-setting-proxy'
 import type { ITradeTagProxy } from '~/domain/interface/i-trade-tag-proxy'
 import { TradeTag } from '~/domain/models/entities/trade-tag'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../fixtures/k-candle-contract-series'
 import { TradeRecordNotFoundError } from '~/domain/errors/trade-record-not-found-error'
 import { TradeRejectedError } from '~/domain/errors/trade-rejected-error'
 import { BackendUnreachableError } from '~/domain/errors/backend-unreachable-error'
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   recordProxy.findTrade.mockResolvedValue(buildRecord({ status: 'open', closedAt: null }))
   tagProxy.listTags.mockResolvedValue([new TradeTag(1, 'setup', '突破'), new TradeTag(2, 'mistake', '提早出場')])
-  kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(new KCandleContractSeriesVo([], { value: '1m' } as never))
+  kCandleContractProxy.findKCandleContractSeries.mockResolvedValue(kCandleContractSeriesOf([], { value: '1m' } as never))
 })
 
 describe('useContractTradeDetail：讀取', () => {

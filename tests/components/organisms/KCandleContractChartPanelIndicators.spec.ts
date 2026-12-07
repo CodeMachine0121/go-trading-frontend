@@ -20,7 +20,7 @@ import type { ContractTradingSymbol } from '~/domain/models/entities/contract-tr
 import { IndicatorCalculation } from '~/domain/models/entities/indicator-calculation'
 import { IndicatorValueVo } from '~/domain/models/vo/indicator-value-vo'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../../fixtures/k-candle-contract-series'
 import { RememberedAppliedIndicatorVo } from '~/domain/models/vo/remembered-applied-indicator-vo'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import { IndicatorScriptFailedError } from '~/domain/errors/indicator-script-failed-error'
@@ -112,7 +112,7 @@ async function mountPanel(overrides: {
   const recalculateIndicator = overrides.recalculateIndicator
     ?? vi.fn().mockResolvedValue(seriesCalculation(['高斯濾波線']))
   const findKCandleContractSeries = vi.fn().mockImplementation(async ({ aggregationIntervalChoice }) =>
-    new KCandleContractSeriesVo([buildKCandleContract(LATEST_OPEN_TIME)],
+    kCandleContractSeriesOf([buildKCandleContract(LATEST_OPEN_TIME)],
       aggregationIntervalOf(aggregationIntervalChoice.declaredInterval === '4h' ? '4h' : '15m')))
 
   const wrapper = mount(KCandleContractChartPanel, {

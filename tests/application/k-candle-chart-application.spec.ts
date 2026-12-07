@@ -17,7 +17,8 @@ import {
 import { buildKCandleContractProxy } from '../fixtures/contract-proxies'
 import { KCandleContract } from '~/domain/models/entities/k-candle-contract'
 import { ContractPriceLineVo } from '~/domain/models/vo/contract-price-line-vo'
-import { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import type { KCandleContractSeriesVo } from '~/domain/models/vo/k-candle-contract-series-vo'
+import { kCandleContractSeriesOf } from '../fixtures/k-candle-contract-series'
 import { aggregationIntervalOf } from '~/domain/models/vo/aggregation-interval-vo'
 import type { IKCandleContractProxy } from '~/domain/interface/i-k-candle-contract-proxy'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
@@ -499,7 +500,7 @@ describe('KCandleChartApplication', () => {
     }
 
     function contractSeriesOf(kCandleContracts: KCandleContract[], interval = '1m'): KCandleContractSeriesVo {
-      return new KCandleContractSeriesVo(kCandleContracts, aggregationIntervalOf(interval))
+      return kCandleContractSeriesOf(kCandleContracts, aggregationIntervalOf(interval))
     }
 
     function buildContractChartApplication(
