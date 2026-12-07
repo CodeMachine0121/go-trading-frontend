@@ -271,7 +271,7 @@ flowchart TD
 - **R 分布改以 CSS 長條呈現**（寬度比例由 `ContractTradeStatisticsDomain` 算好），`ContractTradeRMultipleChart` 只畫累積 R。
 - **預填找不到時的說明合併**：交易服務對「那一輪已不在紀錄中」與「別人的機器人」都回找不到，畫面一律寫「找不到這一輪的建議（可能已不在紀錄中），請手動填寫。」並給空白表單。
 - **未儲存離開的確認**由 `useLeaveConfirmation` 管理，頁面以 `onBeforeRouteLeave` ＋ `ConfirmDialog` 呈現。
-- **列表篩選每次重讀**交易服務（篩選規則仍在 `ContractTradeListDomain`）。
+- **列表篩選每次重讀**交易服務（篩選規則仍在 `ContractTradeListDomain`）。*（2026-12 起不再如此，見下方「2026-12 效能修訂」。）*
 - **同標的同方向衝突的交易編號**：優先讀交易服務回傳的 `openTradeId`，沒有時從訊息裡的 `#27` 讀出。
 - **回傳形狀以交易服務實作為準**：新增交易的計畫巢狀在 `plan`；交易回應的計畫在 `plan`、標籤分 `setupTags`／`mistakeTags`、均價與持倉在頂層；`outcome` 的資金費用、最大不利／最大有利、浮動損益、強平價各是一組帶 `available` 與原因的物件，由 `ContractTradeRecordProxy` 收成各自的數字與原因（列表的極值與強平價一律「暫時算不出」，只在詳情呈現）；統計、預填（進場價即那一輪的參考價）、實盤 vs 回測的欄位名同樣只在 proxy 內對映。
 
@@ -289,3 +289,16 @@ flowchart TD
 實盤 vs 回測另讀交易服務回傳的平均進場滑點（整份策略一個數字，每列的實盤也各一個，回測沒有），表格在實盤欄位旁多「實盤平均滑點」一欄，上方寫整份策略的平均滑點與筆數；沒有來自連結的實單時寫「不適用」。
 
 草稿裡刻意沒做的：信號處置（照做／改了做／略過）與「存成計畫」、略過的信號與「若照做」、統計的四組處置比較——這些已移出範圍；實盤 vs 回測的平均 R、建議保證金、「提早出場留下多少 R」——交易服務沒有提供。
+
+---
+
+## Appendix — 2026-12 效能修訂（列表／統計分離、取消請求、批次成交）
+
+後端對應設計見 後端 `go-trading/.sdd/2026-12-07-trade-journal-query-index-optimization/ARCH.md`（新增 `additionalFills` 與 `POST /contract-trade-records/:id/fills/batch`；**後端合併並部署後，前端才能合併**）。
+
+- **列表快照與篩選分開**：`ContractTradeJournalService.loadJournal(signal?)` 一次讀「最近 200 筆」＋「最近 30 天統計」，回傳 `ContractTradeJournalSnapshotDto`（全部交易摘要、總筆數、統計、目前列所依的 `rows` 與其查詢）。
+  `refineJournal(snapshot, filter, signal?)`：快照已含全部交易（總筆數 ≤ 已讀筆數）或伺服器篩選條件沒變時**不發請求**；超過 200 筆且狀態或合約標的改變時只重讀 `GET /contract-trade-records?status=&symbol=&limit=200`，**永不重讀統計**。
+  `listTrades(snapshot, filter)` 是純投影：摘要、「已平倉 X 筆・持倉中 Y 筆」、待檢討數、標的選單與「還沒有任何交易」一律取自快照的全部摘要，交易列取自 `rows` 再套全部篩選（來源只在畫面端篩）。判斷規則住在 `ContractTradeListDomain`（建構子改吃快照與篩選）。
+- **`use-contract-trade-journal`** 持有快照（不外露給元件），`loadTrades` 取新快照；狀態／來源／標的改變只走 `refineJournal`＋`listTrades`。回到列表頁會重新掛載而取新快照。
+- **取消請求**：`IContractTradeRecordProxy.listTrades`／`findStatistics`／`findTrade` 收選填 `signal`；四個 composable（列表、統計）沿用 `useBacktestRuns` 的作法：新請求前中止上一個、`onScopeDispose` 中止、世代計數擋舊回應、`RequestAbortedError` 不當錯誤。統計頁快速切換期間時，較慢的舊期間回應不會蓋掉新的。
+- **批次成交**：`IContractTradeRecordProxy.recordTrade(writeDto, additionalFills)` 把第一筆以外的成交放進 `additionalFills`；新增 `addFills(id, fills)` 打 `/fills/batch`。`recordDraft`、`addDraftFills` 各只發一次請求；拿掉逐筆 `appendFills` 與「前幾筆已存下／已建立 #N」的部分成功路徑（`TradeRejectedError` 不再帶 `recordedTradeId`、`savedFillCount`）。單筆 `addFill` 保留給詳情頁。
