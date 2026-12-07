@@ -302,3 +302,8 @@ flowchart TD
 - **`use-contract-trade-journal`** 持有快照（不外露給元件），`loadTrades` 取新快照；狀態／來源／標的改變只走 `refineJournal`＋`listTrades`。回到列表頁會重新掛載而取新快照。
 - **取消請求**：`IContractTradeRecordProxy.listTrades`／`findStatistics`／`findTrade` 收選填 `signal`；四個 composable（列表、統計）沿用 `useBacktestRuns` 的作法：新請求前中止上一個、`onScopeDispose` 中止、世代計數擋舊回應、`RequestAbortedError` 不當錯誤。統計頁快速切換期間時，較慢的舊期間回應不會蓋掉新的。
 - **批次成交**：`IContractTradeRecordProxy.recordTrade(writeDto, additionalFills)` 把第一筆以外的成交放進 `additionalFills`；新增 `addFills(id, fills)` 打 `/fills/batch`。`recordDraft`、`addDraftFills` 各只發一次請求；拿掉逐筆 `appendFills` 與「前幾筆已存下／已建立 #N」的部分成功路徑（`TradeRejectedError` 不再帶 `recordedTradeId`、`savedFillCount`）。單筆 `addFill` 保留給詳情頁。
+- **刻意的例外：快照 DTO 帶著 entity**（`ContractTradeJournalSnapshotDto`）。`architecture.md` 規定 entity 不回傳給 application；這裡為了讓 composable 能持有「上一次讀到的整份清單」而不重讀，快照 DTO 直接帶 `summaries`／`rows`（entity）與 `statistics`（entity）。界線：
+  - composable 只把快照當**不透明的憑證**——`import type`、存起來、原樣交回 Application，**不讀任何欄位**；
+  - 快照**絕不**從 composable 回傳給頁面或元件，`.vue` 只看到 `…ListDto`；
+  - 畫面上每一個值仍由 List Domain 的 `toDto()` 產生。
+  若之後有人需要讀快照內容，正解是把快照改由 Application 持有（`data-access.md` 允許的快取位置），而不是放寬這條例外。
