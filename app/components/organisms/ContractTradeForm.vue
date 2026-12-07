@@ -297,16 +297,16 @@ const tradingStrategyValue = computed({
     >
       {{ localize(draft.rejectionMessage.value) }}
       <template
-        v-if="draft.conflictingTradeId.value !== null || draft.recordedTradeId.value !== null"
+        v-if="draft.conflictingTradeId.value !== null"
         #action
       >
         <AppButton
           variant="ghost"
-          :to="`/contract-trade-journal/${draft.conflictingTradeId.value ?? draft.recordedTradeId.value}`"
+          :to="`/contract-trade-journal/${draft.conflictingTradeId.value}`"
           data-testid="form-rejection-go"
         >
-          {{ t('contractTradeJournal.form.goToTrade', { id: draft.conflictingTradeId.value ?? draft.recordedTradeId.value }) }}
-          {{ draft.conflictingTradeId.value !== null ? t('contractTradeJournal.form.addToTrade') : '' }}
+          {{ t('contractTradeJournal.form.goToTrade', { id: draft.conflictingTradeId.value }) }}
+          {{ t('contractTradeJournal.form.addToTrade') }}
         </AppButton>
       </template>
     </AppAlert>

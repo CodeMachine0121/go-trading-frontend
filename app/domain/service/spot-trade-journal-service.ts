@@ -90,15 +90,10 @@ export class SpotTradeJournalService {
     return new SpotTradeDraftDomain(draft).differsFrom(initialDraft)
   }
 
-  submittedDraftFillPositions(draft: SpotTradeDraftDto, forNewTrade: boolean): number[] {
-    return new SpotTradeDraftDomain(draft).submittedFillPositions(forNewTrade)
-  }
-
   async recordDraft(draft: SpotTradeDraftDto): Promise<SpotTradeRecordDto> {
     const submission = new SpotTradeDraftDomain(draft).toRecordSubmission()
-    const recorded = await this.spotTradeRecordProxy.recordTrade(submission.record)
 
-    return (await this.appendFills(recorded.id, submission.additionalFills, recorded.id)) ?? recorded.toDomain().toDto()
+    return (await this.spotTradeRecordProxy.recordTrade(submission.record, submission.additionalFills)).toDomain().toDto()
   }
 
   async addDraftFills(
@@ -106,10 +101,8 @@ export class SpotTradeJournalService {
     draft: SpotTradeDraftDto,
     existingFills: readonly SpotTradeFillDto[],
   ): Promise<SpotTradeRecordDto> {
-    const [firstFillWriteDto, ...otherFillWriteDtos] = new SpotTradeDraftDomain(draft, existingFills).toFillWriteDtos()
-    const afterFirstFill = (await this.spotTradeRecordProxy.addFill(id, firstFillWriteDto)).toDomain().toDto()
-
-    return (await this.appendFills(id, otherFillWriteDtos, null)) ?? afterFirstFill
+    return (await this.spotTradeRecordProxy.addFills(id, new SpotTradeDraftDomain(draft, existingFills).toFillWriteDtos()))
+      .toDomain().toDto()
   }
 
   async amendFill(id: number, amendment: SpotTradeFillAmendmentDto): Promise<SpotTradeRecordDto> {
@@ -181,37 +174,5 @@ export class SpotTradeJournalService {
     const series = await this.kCandleProxy.findKCandleSeries(pricePath.toLoadPlan())
 
     return pricePath.toDto(series.kCandles)
-  }
-
-  private async appendFills(
-    id: number,
-    fillWriteDtos: readonly SpotTradeFillWriteDto[],
-    recordedTradeId: number | null,
-  ): Promise<SpotTradeRecordDto | null> {
-    const appended: SpotTradeRecordDto[] = []
-    for (const [index, fillWriteDto] of fillWriteDtos.entries()) {
-      try {
-        appended.push((await this.spotTradeRecordProxy.addFill(id, fillWriteDto)).toDomain().toDto())
-      }
-      catch (error: unknown) {
-        const savedFillCount = index + 1
-        const reason = new TradeFailureDomain(error).toDto().message
-        throw new TradeRejectedError(
-          recordedTradeId === null
-            ? new LocalizedTextVo(
-                `前 ${savedFillCount} 筆已存下，第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `The first ${savedFillCount} ${savedFillCount === 1 ? 'fill was' : 'fills were'} saved, but fill ${savedFillCount + 1} was not: ${reason.english}`)
-            : new LocalizedTextVo(
-                `已建立 #${recordedTradeId}，但第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `Created #${recordedTradeId}, but fill ${savedFillCount + 1} was not saved: ${reason.english}`),
-          error instanceof TradeRejectedError ? error.formField : null,
-          recordedTradeId,
-          savedFillCount,
-          { cause: error },
-        )
-      }
-    }
-
-    return appended.at(-1) ?? null
   }
 }

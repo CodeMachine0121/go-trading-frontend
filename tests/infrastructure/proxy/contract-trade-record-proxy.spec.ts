@@ -227,7 +227,7 @@ describe('ContractTradeRecordProxy.recordTrade', () => {
     await proxy().recordTrade(new ContractTradeRecordWriteDto(
       'BTCUSDT', 'long', new Decimal(10),
       new ContractTradeFillWriteDto('entry', null, new Decimal('97905'), new Decimal('0.030'), 'taker', null),
-      new Decimal('96380'), null, '突破', 3, 5, [1], 'link-412'))
+      new Decimal('96380'), null, '突破', 3, 5, [1], 'link-412'), [])
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE_URL}/contract-trade-records`)
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
@@ -246,6 +246,25 @@ describe('ContractTradeRecordProxy.recordTrade', () => {
     const body = fetchMock.mock.calls[0]?.[1].body as Record<string, Record<string, unknown>>
     expect(body.firstEntryFill).not.toHaveProperty('filledAt')
     expect(body.firstEntryFill).not.toHaveProperty('fee')
+    expect(body).not.toHaveProperty('additionalFills')
+  })
+
+  it('其餘成交跟著同一發新增送出，格式與第一筆相同', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(RECORD_WIRE)
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await proxy().recordTrade(
+      new ContractTradeRecordWriteDto('BTCUSDT', 'long', null, fill, null, null, '', null, null, [], null),
+      [
+        new ContractTradeFillWriteDto('entry', null, new Decimal('97960'), new Decimal('0.021'), 'maker', new Decimal('1.2')),
+        new ContractTradeFillWriteDto('exit', new Date('2026-09-26T00:00:00Z'), new Decimal('98500'), new Decimal('0.051'), 'taker', null),
+      ])
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[1].body.additionalFills).toEqual([
+      { kind: 'entry', price: '97960', quantity: '0.021', liquidity: 'maker', fee: '1.2' },
+      { kind: 'exit', filledAt: '2026-09-26T00:00:00.000Z', price: '98500', quantity: '0.051', liquidity: 'taker' },
+    ])
   })
 
   it('槓桿留白與沒有連結時整個鍵不放，時間與手續費有填就送', async () => {
@@ -255,7 +274,7 @@ describe('ContractTradeRecordProxy.recordTrade', () => {
     await proxy().recordTrade(new ContractTradeRecordWriteDto(
       'BTCUSDT', 'long', null,
       new ContractTradeFillWriteDto('entry', new Date('2026-09-25T06:03:00Z'), new Decimal('97905'), new Decimal('0.03'), 'maker', new Decimal('1.2')),
-      null, null, '', null, null, [], null))
+      null, null, '', null, null, [], null), [])
 
     const body = fetchMock.mock.calls[0]?.[1].body as Record<string, unknown>
     expect(body).not.toHaveProperty('leverage')
@@ -269,7 +288,7 @@ describe('ContractTradeRecordProxy.recordTrade', () => {
     })))
 
     const failure = await proxy().recordTrade(new ContractTradeRecordWriteDto(
-      'BTCUSDT', 'long', null, fill, null, null, '', null, null, [], null)).catch((error: unknown) => error)
+      'BTCUSDT', 'long', null, fill, null, null, '', null, null, [], null), []).catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(TradeAlreadyOpenError)
     expect((failure as TradeAlreadyOpenError).existingTradeId).toBe(27)
@@ -282,7 +301,7 @@ describe('ContractTradeRecordProxy.recordTrade', () => {
     vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(rejection(409, { message })))
 
     const failure = await proxy().recordTrade(new ContractTradeRecordWriteDto(
-      'BTCUSDT', 'long', null, fill, null, null, '', null, null, [], null)).catch((error: unknown) => error)
+      'BTCUSDT', 'long', null, fill, null, null, '', null, null, [], null), []).catch((error: unknown) => error)
 
     expect((failure as TradeAlreadyOpenError).existingTradeId).toBe(expectedId)
   })
@@ -317,9 +336,46 @@ describe('ContractTradeRecordProxy 拒絕對到欄位', () => {
   })
 })
 
+describe('ContractTradeRecordProxy.addFills', () => {
+  it('整批成交以 fills 送到批次路由', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(RECORD_WIRE)
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await proxy().addFills(27, [
+      new ContractTradeFillWriteDto('entry', null, new Decimal('1'), new Decimal('2'), 'taker', null),
+      new ContractTradeFillWriteDto('exit', null, new Decimal('3'), new Decimal('2'), 'maker', new Decimal('0.5')),
+    ])
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE_URL}/contract-trade-records/27/fills/batch`)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: { fills: [
+        { kind: 'entry', price: '1', quantity: '2', liquidity: 'taker' },
+        { kind: 'exit', price: '3', quantity: '2', liquidity: 'maker', fee: '0.5' },
+      ] },
+    })
+  })
+
+  it.each([
+    ['被拒時對到欄位', 400, { message: '出場數量超過目前持倉 0.031' }, TradeRejectedError],
+    ['別人的交易是找不到', 404, { message: '找不到這筆交易' }, TradeRecordNotFoundError],
+  ])('%s，與單筆加成交一樣', async (_, status, data, expectedError) => {
+    vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(rejection(status, data)))
+    const fills = [new ContractTradeFillWriteDto('exit', null, new Decimal(1), new Decimal(1), 'taker', null)]
+
+    const batchFailure = await proxy().addFills(27, fills).catch((error: unknown) => error)
+    const singleFailure = await proxy().addFill(27, fills[0]!).catch((error: unknown) => error)
+
+    expect(batchFailure).toBeInstanceOf(expectedError)
+    expect(batchFailure).toEqual(singleFailure)
+  })
+})
+
 describe('ContractTradeRecordProxy 其餘路由', () => {
   it.each([
     ['加成交', (subject: ContractTradeRecordProxy) => subject.addFill(27, new ContractTradeFillWriteDto('entry', null, new Decimal(1), new Decimal(2), 'taker', null)), '/contract-trade-records/27/fills', 'POST'],
+    ['一次加好幾筆成交', (subject: ContractTradeRecordProxy) => subject.addFills(27, [new ContractTradeFillWriteDto('entry', null, new Decimal(1), new Decimal(2), 'taker', null)]), '/contract-trade-records/27/fills/batch', 'POST'],
     ['修正成交', (subject: ContractTradeRecordProxy) => subject.amendFill(27, 3, new ContractTradeFillWriteDto('entry', null, new Decimal(1), new Decimal(2), 'taker', null)), '/contract-trade-records/27/fills/3', 'PUT'],
     ['刪除成交', (subject: ContractTradeRecordProxy) => subject.removeFill(27, 3), '/contract-trade-records/27/fills/3', 'DELETE'],
     ['改計畫', (subject: ContractTradeRecordProxy) => subject.amendPlan(27, new TradePlanWriteDto(new Decimal(1), new Decimal(2), '理由', 4)), '/contract-trade-records/27/plan', 'PUT'],

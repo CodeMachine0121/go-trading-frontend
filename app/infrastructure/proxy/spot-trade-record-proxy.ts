@@ -196,10 +196,11 @@ const FLOATING_PROFIT_REASONS: Readonly<Record<string, TradeUnavailableReason>> 
 }
 
 export class SpotTradeRecordProxy extends BackendApiProxy implements ISpotTradeRecordProxy {
-  async recordTrade(writeDto: SpotTradeRecordWriteDto): Promise<SpotTradeRecord> {
+  async recordTrade(writeDto: SpotTradeRecordWriteDto, additionalFills: readonly SpotTradeFillWriteDto[]): Promise<SpotTradeRecord> {
     const body: BackendRequestBody = {
       symbol: writeDto.symbol,
       firstBuyFill: this.toFillBody(writeDto.firstBuyFill),
+      ...(additionalFills.length === 0 ? {} : { additionalFills: additionalFills.map(fill => this.toFillBody(fill)) }),
       plan: {
         plannedStopLossPrice: writeDto.plannedStopLossPrice?.toString() ?? null,
         plannedTakeProfitPrice: writeDto.plannedTakeProfitPrice?.toString() ?? null,
@@ -242,6 +243,12 @@ export class SpotTradeRecordProxy extends BackendApiProxy implements ISpotTradeR
 
   async addFill(id: number, fillWriteDto: SpotTradeFillWriteDto): Promise<SpotTradeRecord> {
     return this.requestRecord(`${SPOT_TRADE_RECORDS_ENDPOINT}/${id}/fills`, 'POST', this.toFillBody(fillWriteDto))
+  }
+
+  async addFills(id: number, fillWriteDtos: readonly SpotTradeFillWriteDto[]): Promise<SpotTradeRecord> {
+    return this.requestRecord(`${SPOT_TRADE_RECORDS_ENDPOINT}/${id}/fills/batch`, 'POST', {
+      fills: fillWriteDtos.map(fill => this.toFillBody(fill)),
+    })
   }
 
   async amendFill(id: number, fillId: number, fillWriteDto: SpotTradeFillWriteDto): Promise<SpotTradeRecord> {
@@ -382,8 +389,6 @@ export class SpotTradeRecordProxy extends BackendApiProxy implements ISpotTradeR
       return new TradeRejectedError(
         new UntranslatedTextVo(error.message),
         formField === undefined ? null : new TradeFormFieldVo(formField),
-        null,
-        0,
         { cause: error })
     }
 

@@ -226,12 +226,13 @@ const LIQUIDATION_REASONS: Readonly<Record<string, TradeUnavailableReason>> = {
 }
 
 export class ContractTradeRecordProxy extends BackendApiProxy implements IContractTradeRecordProxy {
-  async recordTrade(writeDto: ContractTradeRecordWriteDto): Promise<ContractTradeRecord> {
+  async recordTrade(writeDto: ContractTradeRecordWriteDto, additionalFills: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord> {
     const body: BackendRequestBody = {
       symbol: writeDto.symbol,
       direction: writeDto.direction,
       ...(writeDto.leverage === null ? {} : { leverage: writeDto.leverage.toString() }),
       firstEntryFill: this.toFillBody(writeDto.firstEntryFill),
+      ...(additionalFills.length === 0 ? {} : { additionalFills: additionalFills.map(fill => this.toFillBody(fill)) }),
       plan: {
         plannedStopLossPrice: writeDto.plannedStopLossPrice?.toString() ?? null,
         plannedTakeProfitPrice: writeDto.plannedTakeProfitPrice?.toString() ?? null,
@@ -299,6 +300,12 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
   async addFill(id: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord> {
     return this.requestRecord(
       `${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/fills`, 'POST', this.toFillBody(fillWriteDto))
+  }
+
+  async addFills(id: number, fillWriteDtos: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord> {
+    return this.requestRecord(`${CONTRACT_TRADE_RECORDS_ENDPOINT}/${id}/fills/batch`, 'POST', {
+      fills: fillWriteDtos.map(fill => this.toFillBody(fill)),
+    })
   }
 
   async amendFill(id: number, fillId: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord> {
@@ -435,8 +442,6 @@ export class ContractTradeRecordProxy extends BackendApiProxy implements IContra
       return new TradeRejectedError(
         new UntranslatedTextVo(error.message),
         formField === undefined ? null : new TradeFormFieldVo(formField),
-        null,
-        0,
         { cause: error })
     }
 

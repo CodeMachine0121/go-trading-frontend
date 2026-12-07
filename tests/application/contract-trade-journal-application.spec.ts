@@ -604,10 +604,9 @@ describe('ContractTradeJournalApplication.draftDiffers', () => {
 })
 
 describe('ContractTradeJournalApplication.recordDraft', () => {
-  it('第一筆進場隨新增送出，其餘依序加成交，合約標的轉大寫', async () => {
+  it('第一筆進場與其餘成交在同一發新增裡送出，合約標的轉大寫', async () => {
     const { application, recordProxy } = buildFixture()
     recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
 
     await application.recordDraft(draft({
       fills: [draftFill(), draftFill({ priceText: '97960', quantityText: '0.021', feeText: '1.20' })],
@@ -617,24 +616,27 @@ describe('ContractTradeJournalApplication.recordDraft', () => {
       setupTagIds: [1],
     }), takerFeeSetting())
 
-    const [writeDto] = recordProxy.recordTrade.mock.calls[0] as [import('~/domain/models/dto/contract-trade-record-write-dto').ContractTradeRecordWriteDto]
+    const [writeDto, additionalFills] = recordProxy.recordTrade.mock.calls[0] as [
+      import('~/domain/models/dto/contract-trade-record-write-dto').ContractTradeRecordWriteDto, ContractTradeFillWriteDto[]]
     expect(writeDto.symbol).toBe('BTCUSDT')
     expect(writeDto.firstEntryFill.price.toString()).toBe('97905')
     expect(writeDto.firstEntryFill.fee).toBeNull()
     expect(writeDto.plannedStopLossPrice?.toString()).toBe('96380')
     expect(writeDto.journalLinkIdentifier).toBe('link-412')
     expect(writeDto.leverage?.toString()).toBe('10')
-    const [tradeId, secondFill] = recordProxy.addFill.mock.calls[0] as [number, ContractTradeFillWriteDto]
-    expect(tradeId).toBe(27)
-    expect(secondFill.fee?.toString()).toBe('1.2')
+    expect(additionalFills.map(fill => fill.fee?.toString())).toEqual(['1.2'])
+    expect(recordProxy.recordTrade).toHaveBeenCalledTimes(1)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
   })
 
-  it('只有一筆時不加成交，槓桿留白就不送', async () => {
+  it('只有一筆時沒有其餘成交，槓桿留白就不送', async () => {
     const { application, recordProxy } = buildFixture()
     recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
 
     const record = await application.recordDraft(draft({ leverageText: '' }), takerFeeSetting())
 
+    expect(recordProxy.recordTrade.mock.calls[0]?.[1]).toEqual([])
     expect(recordProxy.addFill).not.toHaveBeenCalled()
     expect(record.id).toBe(27)
     expect(recordProxy.recordTrade.mock.calls[0]?.[0].leverage).toBeNull()
@@ -648,81 +650,76 @@ describe('ContractTradeJournalApplication.recordDraft', () => {
     expect(recordProxy.recordTrade).not.toHaveBeenCalled()
   })
 
-  it('後面的成交被拒時說已建立哪一筆、第幾筆沒存成功', async () => {
+  it.each([
+    ['兩筆', [draftFill(), draftFill({ kind: 'exit', quantityText: '0.03' })], 1],
+    ['三筆', [draftFill(), draftFill({ quantityText: '0.01' }), draftFill({ kind: 'exit', quantityText: '0.04' })], 2],
+    ['一筆', [draftFill()], 0],
+  ])('新交易有%s成交時只發一次新增，其餘 %i 筆跟著送', async (_name, fills, expectedAdditionalCount) => {
     const { application, recordProxy } = buildFixture()
     recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(
-      new UntranslatedTextVo('出場數量超過目前持倉 0.030'), new TradeFormFieldVo('exitQuantity')))
+
+    await application.recordDraft(draft({ fills }), takerFeeSetting())
+
+    expect(recordProxy.recordTrade).toHaveBeenCalledTimes(1)
+    expect(recordProxy.recordTrade.mock.calls[0]?.[1]).toHaveLength(expectedAdditionalCount)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
+  })
+
+  it('第一筆開倉排最前面一起新增，其餘照原順序跟著送', async () => {
+    const { application, recordProxy } = buildFixture()
+    recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
+
+    await application.recordDraft(draft({
+      fills: [draftFill({ kind: 'exit', quantityText: '0.01' }), draftFill(), draftFill({ kind: 'exit', quantityText: '0.02' })],
+    }), takerFeeSetting())
+
+    const [writeDto, additionalFills] = recordProxy.recordTrade.mock.calls[0] as [
+      import('~/domain/models/dto/contract-trade-record-write-dto').ContractTradeRecordWriteDto, ContractTradeFillWriteDto[]]
+    expect(writeDto.firstEntryFill.kind).toBe('entry')
+    expect(additionalFills.map(fill => fill.quantity.toString())).toEqual(['0.01', '0.02'])
+  })
+
+  it('後端拒絕整批時原樣帶回後端的話與欄位，不說存了幾筆', async () => {
+    const { application, recordProxy } = buildFixture()
+    const rejection = new TradeRejectedError(
+      new UntranslatedTextVo('出場數量超過目前持倉 0.030'), new TradeFormFieldVo('exitQuantity'))
+    recordProxy.recordTrade.mockRejectedValue(rejection)
 
     const failure = await application.recordDraft(draft({
       fills: [draftFill(), draftFill({ kind: 'exit', quantityText: '0.05' })],
     }), takerFeeSetting()).catch((error: unknown) => error)
 
-    expect(failure).toBeInstanceOf(TradeRejectedError)
-    expect((failure as TradeRejectedError).message).toBe('已建立 #27，但第 2 筆沒有存成功：出場數量超過目前持倉 0.030')
-    expect((failure as TradeRejectedError).recordedTradeId).toBe(27)
-    expect((failure as TradeRejectedError).savedFillCount).toBe(1)
-  })
-
-  it('後面的成交因為別的原因失敗時，一樣說已建立哪一筆，不讓人以為什麼都沒存', async () => {
-    const { application, recordProxy } = buildFixture()
-    recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new Error('network'))
-
-    const failure = await application.recordDraft(draft({ fills: [draftFill(), draftFill()] }), takerFeeSetting())
-      .catch((error: unknown) => error)
-
-    expect(failure).toBeInstanceOf(TradeRejectedError)
-    expect((failure as TradeRejectedError).message).toMatch(/^已建立 #27，但第 2 筆沒有存成功：/)
-    expect((failure as TradeRejectedError).recordedTradeId).toBe(27)
-    expect((failure as TradeRejectedError).savedFillCount).toBe(1)
-  })
-
-  it('新交易送出的順序：第一筆開倉排最前面，其餘照原順序', () => {
-    const { application } = buildFixture()
-
-    const positions = application.submittedDraftFillPositions(draft({
-      fills: [draftFill({ kind: 'exit', quantityText: '0.01' }), draftFill(), draftFill({ kind: 'exit' })],
-    }), takerFeeSetting(), true)
-
-    expect(positions).toEqual([1, 0, 2])
+    expect(failure).toBe(rejection)
+    expect((failure as TradeRejectedError).message).toBe('出場數量超過目前持倉 0.030')
+    expect((failure as TradeRejectedError).formField?.field).toBe('exitQuantity')
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
   })
 })
 
 describe('ContractTradeJournalApplication.addDraftFills', () => {
-  it('對既有交易依序加成交，回最後一次的結果', async () => {
+  it.each([
+    ['一筆', [draftFill()]],
+    ['兩筆', [draftFill(), draftFill({ kind: 'exit', quantityText: '0.081' })]],
+    ['三筆', [draftFill(), draftFill({ quantityText: '0.01' }), draftFill({ kind: 'exit', quantityText: '0.04' })]],
+  ])('對既有交易加%s成交時整批一次送出，回那一次的結果', async (_name, fills) => {
     const { application, recordProxy } = buildFixture()
-    recordProxy.addFill.mockResolvedValueOnce(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockResolvedValueOnce(buildRecord({ status: 'closed' }))
+    recordProxy.addFills.mockResolvedValue(buildRecord({ status: 'closed' }))
 
-    const record = await application.addDraftFills(27, draft({
-      symbol: '', fills: [draftFill(), draftFill({ kind: 'exit', quantityText: '0.081' })],
-    }), takerFeeSetting(), [])
+    const record = await application.addDraftFills(27, draft({ symbol: '', fills }), takerFeeSetting(), [])
 
-    expect(recordProxy.addFill).toHaveBeenCalledTimes(2)
+    expect(recordProxy.addFills).toHaveBeenCalledTimes(1)
+    expect(recordProxy.addFills.mock.calls[0]?.[0]).toBe(27)
+    expect(recordProxy.addFills.mock.calls[0]?.[1]).toHaveLength(fills.length)
+    expect(recordProxy.addFill).not.toHaveBeenCalled()
     expect(record.statusLabel.in('zh-TW')).toBe('已平倉')
-  })
-
-  it('第二筆失敗時說前幾筆已存下，讓表單不再重送已存下的那幾筆', async () => {
-    const { application, recordProxy } = buildFixture()
-    recordProxy.addFill.mockResolvedValueOnce(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValueOnce(new TradeRejectedError(new UntranslatedTextVo('出場數量超過目前持倉 0.030'), new TradeFormFieldVo('exitQuantity')))
-    const submittedDraft = draft({ symbol: '', fills: [draftFill(), draftFill({ kind: 'exit', quantityText: '0.05' })] })
-
-    const failure = await application.addDraftFills(27, submittedDraft, takerFeeSetting(), [])
-      .catch((error: unknown) => error)
-
-    expect((failure as TradeRejectedError).message).toBe('前 1 筆已存下，第 2 筆沒有存成功：出場數量超過目前持倉 0.030')
-    expect((failure as TradeRejectedError).savedFillCount).toBe(1)
-    expect((failure as TradeRejectedError).formField?.field).toBe('exitQuantity')
-    expect(application.submittedDraftFillPositions(submittedDraft, takerFeeSetting(), false).slice(0, 1)).toEqual([0])
   })
 
   it('出場超過持倉的拒絕原樣帶回', async () => {
     const { application, recordProxy } = buildFixture()
     const rejection = new TradeRejectedError(
       new UntranslatedTextVo('出場數量超過目前持倉 0.031，要反手請先平倉再新增一筆反方向的交易'), new TradeFormFieldVo('exitQuantity'))
-    recordProxy.addFill.mockRejectedValue(rejection)
+    recordProxy.addFills.mockRejectedValue(rejection)
 
     await expect(application.addDraftFills(27, draft({ symbol: '', fills: [draftFill({ kind: 'exit', quantityText: '0.05' })] }), takerFeeSetting(), buildRecord().toDomain().toDto().fills))
       .rejects.toBe(rejection)
@@ -733,7 +730,7 @@ describe('ContractTradeJournalApplication.addDraftFills', () => {
 
     await expect(application.addDraftFills(27, draft({ fills: [draftFill({ priceText: '' })] }), takerFeeSetting(), []))
       .rejects.toThrow('第 1 筆的價格與數量')
-    expect(recordProxy.addFill).not.toHaveBeenCalled()
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
   })
 
   it('沒有要加的成交時不送出', async () => {
@@ -741,16 +738,7 @@ describe('ContractTradeJournalApplication.addDraftFills', () => {
 
     await expect(application.addDraftFills(27, draft({ fills: [] }), takerFeeSetting(), buildRecord().toDomain().toDto().fills))
       .rejects.toThrow('至少要有一筆')
-    expect(recordProxy.addFill).not.toHaveBeenCalled()
-  })
-
-  it('只加一筆時回那一次的結果', async () => {
-    const { application, recordProxy } = buildFixture()
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
-
-    const record = await application.addDraftFills(27, draft({ fills: [draftFill()] }), takerFeeSetting(), [])
-
-    expect(record.statusLabel.in('zh-TW')).toBe('持倉中')
+    expect(recordProxy.addFills).not.toHaveBeenCalled()
   })
 })
 
@@ -1209,14 +1197,14 @@ describe('ContractTradeJournalApplication 合約交易的部位大小', () => {
 
   it('加倉到既有交易時用那筆交易的槓桿換算', async () => {
     const { application, recordProxy } = buildFixture()
-    recordProxy.addFill.mockResolvedValue(buildRecord({ status: 'open' }))
+    recordProxy.addFills.mockResolvedValue(buildRecord({ status: 'open' }))
 
     await application.addDraftFills(27, draft({
       symbol: 'BTCUSDT', leverageText: '5', fills: [draftFill({ priceText: '100', quantityText: '20', sizeMode: 'margin' })],
     }), takerFeeSetting(), [])
 
-    const [, fillWriteDto] = recordProxy.addFill.mock.calls[0] as [number, ContractTradeFillWriteDto]
-    expect(fillWriteDto.quantity.toString()).toBe('1')
+    const [, [fillWriteDto]] = recordProxy.addFills.mock.calls[0] as [number, ContractTradeFillWriteDto[]]
+    expect(fillWriteDto?.quantity.toString()).toBe('1')
   })
 
   it('交易服務指出手續費不合理的紀錄時，詳情說出是第幾筆與數量的單位', async () => {
@@ -1333,21 +1321,6 @@ describe('ContractTradeJournalApplication 英文說法', () => {
     const setting = expectedEnglish === 'Fee rates not set yet' ? unconfiguredFeeSetting() : takerFeeSetting()
 
     expect(pick(application.previewDraft(submittedDraft, setting))?.in('en')).toBe(expectedEnglish)
-  })
-
-  it('後面的成交沒存成功時，英文說已建立哪一筆，後端的原話原樣附上', async () => {
-    const { application, recordProxy } = buildFixture()
-    recordProxy.recordTrade.mockResolvedValue(buildRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(
-      new UntranslatedTextVo('出場數量超過目前持倉 0.030'), new TradeFormFieldVo('exitQuantity')))
-
-    const failure = await application.recordDraft(draft({
-      fills: [draftFill(), draftFill({ kind: 'exit', quantityText: '0.05' })],
-    }), takerFeeSetting()).catch((error: unknown) => error)
-
-    expect(failure).toBeInstanceOf(TradeRejectedError)
-    expect((failure as TradeRejectedError).localizedMessage.in('en'))
-      .toBe('Created #27, but fill 2 was not saved: 出場數量超過目前持倉 0.030')
   })
 })
 

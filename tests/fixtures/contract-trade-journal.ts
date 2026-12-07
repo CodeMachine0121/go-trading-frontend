@@ -249,6 +249,7 @@ export function contractTradeRecordProxyMock(): { [Method in keyof IContractTrad
     findTrade: vi.fn(),
     deleteTrade: vi.fn(),
     addFill: vi.fn(),
+    addFills: vi.fn(),
     amendFill: vi.fn(),
     removeFill: vi.fn(),
     amendPlan: vi.fn(),

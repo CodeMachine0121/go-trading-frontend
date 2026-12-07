@@ -10,11 +10,14 @@ import type { ContractTradeListQueryDto } from '~/domain/models/dto/contract-tra
 import type { TradeStatisticsPeriod } from '~/domain/models/vo/trade-statistics-period-vo'
 
 export interface IContractTradeRecordProxy {
-  recordTrade(writeDto: ContractTradeRecordWriteDto): Promise<ContractTradeRecord>
+  /** 新增一筆交易；`additionalFills` 跟著第一筆成交一起送出，後端整批存下或整批拒絕。 */
+  recordTrade(writeDto: ContractTradeRecordWriteDto, additionalFills: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord>
   listTrades(queryDto: ContractTradeListQueryDto, signal?: AbortSignal): Promise<ContractTradeRecordPage>
   findTrade(id: number): Promise<ContractTradeRecord>
   deleteTrade(id: number): Promise<void>
   addFill(id: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord>
+  /** 一次加好幾筆成交；後端整批存下或整批拒絕。 */
+  addFills(id: number, fillWriteDtos: readonly ContractTradeFillWriteDto[]): Promise<ContractTradeRecord>
   amendFill(id: number, fillId: number, fillWriteDto: ContractTradeFillWriteDto): Promise<ContractTradeRecord>
   removeFill(id: number, fillId: number): Promise<ContractTradeRecord>
   amendPlan(id: number, planWriteDto: TradePlanWriteDto): Promise<ContractTradeRecord>

@@ -102,16 +102,11 @@ export class ContractTradeJournalService {
     return new ContractTradeDraftDomain(draft, setting).differsFrom(initialDraft)
   }
 
-  submittedDraftFillPositions(draft: ContractTradeDraftDto, setting: TradeJournalSettingDto, forNewTrade: boolean): number[] {
-    return new ContractTradeDraftDomain(draft, setting).submittedFillPositions(forNewTrade)
-  }
-
   async recordDraft(draft: ContractTradeDraftDto, setting: TradeJournalSettingDto): Promise<ContractTradeRecordDto> {
     const submission = new ContractTradeDraftDomain(draft, setting).toRecordSubmission()
-    const recorded = await this.contractTradeRecordProxy.recordTrade(submission.record)
 
-    return (await this.appendFills(recorded.id, submission.additionalFills, recorded.id))
-      ?? recorded.toDomain().toDto()
+    return (await this.contractTradeRecordProxy.recordTrade(submission.record, submission.additionalFills))
+      .toDomain().toDto()
   }
 
   async addDraftFills(
@@ -120,11 +115,8 @@ export class ContractTradeJournalService {
     setting: TradeJournalSettingDto,
     existingFills: readonly ContractTradeFillDto[],
   ): Promise<ContractTradeRecordDto> {
-    const [firstFillWriteDto, ...otherFillWriteDtos]
-      = new ContractTradeDraftDomain(draft, setting, existingFills).toFillWriteDtos()
-    const afterFirstFill = (await this.contractTradeRecordProxy.addFill(id, firstFillWriteDto)).toDomain().toDto()
-
-    return (await this.appendFills(id, otherFillWriteDtos, null)) ?? afterFirstFill
+    return (await this.contractTradeRecordProxy.addFills(
+      id, new ContractTradeDraftDomain(draft, setting, existingFills).toFillWriteDtos())).toDomain().toDto()
   }
 
   async amendFill(id: number, amendment: ContractTradeFillAmendmentDto): Promise<ContractTradeRecordDto> {
@@ -199,37 +191,5 @@ export class ContractTradeJournalService {
     const series = await this.kCandleContractProxy.findKCandleContractSeries(pricePath.toLoadPlan())
 
     return pricePath.toDto(series.kCandleContracts)
-  }
-
-  private async appendFills(
-    id: number,
-    fillWriteDtos: readonly ContractTradeFillWriteDto[],
-    recordedTradeId: number | null,
-  ): Promise<ContractTradeRecordDto | null> {
-    const appended: ContractTradeRecordDto[] = []
-    for (const [index, fillWriteDto] of fillWriteDtos.entries()) {
-      try {
-        appended.push((await this.contractTradeRecordProxy.addFill(id, fillWriteDto)).toDomain().toDto())
-      }
-      catch (error: unknown) {
-        const savedFillCount = index + 1
-        const reason = new TradeFailureDomain(error).toDto().message
-        throw new TradeRejectedError(
-          recordedTradeId === null
-            ? new LocalizedTextVo(
-                `前 ${savedFillCount} 筆已存下，第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `The first ${savedFillCount} ${savedFillCount === 1 ? 'fill was' : 'fills were'} saved, but fill ${savedFillCount + 1} was not: ${reason.english}`)
-            : new LocalizedTextVo(
-                `已建立 #${recordedTradeId}，但第 ${savedFillCount + 1} 筆沒有存成功：${reason.traditionalChinese}`,
-                `Created #${recordedTradeId}, but fill ${savedFillCount + 1} was not saved: ${reason.english}`),
-          error instanceof TradeRejectedError ? error.formField : null,
-          recordedTradeId,
-          savedFillCount,
-          { cause: error },
-        )
-      }
-    }
-
-    return appended.at(-1) ?? null
   }
 }

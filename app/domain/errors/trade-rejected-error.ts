@@ -10,8 +10,6 @@ export class TradeRejectedError extends LocalizedError {
   constructor(
     localizedMessage: LocalizedTextVo,
     public readonly formField: TradeFormFieldVo | null,
-    public readonly recordedTradeId: number | null = null,
-    public readonly savedFillCount = 0,
     options?: { cause?: unknown },
   ) {
     super(localizedMessage, options)

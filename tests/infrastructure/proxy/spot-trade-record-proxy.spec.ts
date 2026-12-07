@@ -150,7 +150,7 @@ describe('SpotTradeRecordProxy：寫入', () => {
       7,
       [4],
       'link-88',
-    ))
+    ), [])
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE_URL}/spot-trade-records`)
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
@@ -168,6 +168,43 @@ describe('SpotTradeRecordProxy：寫入', () => {
     expect(body.firstBuyFill).not.toHaveProperty('fee')
     expect(body.firstBuyFill).not.toHaveProperty('filledAt')
     expect(body).not.toHaveProperty('leverage')
+    expect(body).not.toHaveProperty('additionalFills')
+  })
+
+  it('新增：其餘買賣跟著同一發送出，格式與第一筆相同', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(RECORD_WIRE)
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await proxy().recordTrade(
+      new SpotTradeRecordWriteDto(
+        '2330', new SpotTradeFillWriteDto('buy', null, new Decimal('1050'), new Decimal('1000'), null),
+        null, null, '', null, null, [], null),
+      [new SpotTradeFillWriteDto('sell', new Date('2026-09-03T03:30:00Z'), new Decimal('1120'), new Decimal('1000'), new Decimal('1983'))])
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[1].body.additionalFills).toEqual([
+      { kind: 'sell', filledAt: '2026-09-03T03:30:00.000Z', price: '1120', quantity: '1000', fee: '1983' },
+    ])
+  })
+
+  it('一次加好幾筆買賣：以 fills 送到批次路由', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(RECORD_WIRE)
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await proxy().addFills(5, [
+      new SpotTradeFillWriteDto('buy', null, new Decimal('1050'), new Decimal('200'), null),
+      new SpotTradeFillWriteDto('sell', null, new Decimal('1120'), new Decimal('400'), new Decimal('5')),
+    ])
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE_URL}/spot-trade-records/5/fills/batch`)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: { fills: [
+        { kind: 'buy', price: '1050', quantity: '200' },
+        { kind: 'sell', price: '1120', quantity: '400', fee: '5' },
+      ] },
+    })
   })
 
   it('沒有來自連結時不送連結識別碼；有時間與手續費就送', async () => {
@@ -178,7 +215,7 @@ describe('SpotTradeRecordProxy：寫入', () => {
       '2330',
       new SpotTradeFillWriteDto('buy', new Date('2026-09-01T01:00:00Z'), new Decimal('1050'), new Decimal('1000'), new Decimal('117')),
       null, null, '', null, null, [], null,
-    ))
+    ), [])
 
     const body = fetchMock.mock.calls[0]?.[1].body as Record<string, Record<string, unknown>>
     expect(body).not.toHaveProperty('journalLinkIdentifier')
@@ -220,10 +257,12 @@ describe('SpotTradeRecordProxy：寫入', () => {
     ['已有持有中', 409, { message: '2330 已有持有中的 #5', openTradeId: 5 }, TradeAlreadyOpenError],
     ['規則不通過', 400, { message: '賣出超過持有 600' }, TradeRejectedError],
     ['服務出錯', 502, { message: '壞了' }, BackendServerError],
-  ])('%s時轉成具名錯誤', async (_name, status, data, errorClass) => {
+  ])('%s時轉成具名錯誤（單筆與整批一樣）', async (_name, status, data, errorClass) => {
     vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(rejection(status, data)))
+    const fill = new SpotTradeFillWriteDto('sell', null, new Decimal('1'), new Decimal('800'), null)
 
-    await expect(proxy().addFill(5, new SpotTradeFillWriteDto('sell', null, new Decimal('1'), new Decimal('800'), null))).rejects.toBeInstanceOf(errorClass)
+    await expect(proxy().addFill(5, fill)).rejects.toBeInstanceOf(errorClass)
+    await expect(proxy().addFills(5, [fill])).rejects.toBeInstanceOf(errorClass)
   })
 
   it('已有持有中：沒帶編號時從訊息讀出 #5', async () => {
@@ -231,7 +270,7 @@ describe('SpotTradeRecordProxy：寫入', () => {
 
     const failure = await proxy().recordTrade(new SpotTradeRecordWriteDto(
       '2330', new SpotTradeFillWriteDto('buy', null, new Decimal('1'), new Decimal('1'), null), null, null, '', null, null, [], null,
-    )).catch(error => error)
+    ), []).catch(error => error)
 
     expect((failure as TradeAlreadyOpenError).existingTradeId).toBe(5)
   })
