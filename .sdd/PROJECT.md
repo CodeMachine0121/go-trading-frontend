@@ -2,7 +2,7 @@
 
 **Project:** go-trading-frontend
 **Bounded Context:** K 線行情操作介面（K-Line Market Data Console）
-**Last Updated:** 2026-12-04
+**Last Updated:** 2026-12-07
 **Status:** Active
 
 ---
@@ -32,7 +32,7 @@
 | Frontend | Nuxt 3 + Vue 3 | 3.21.x；`srcDir: app/`；**只在瀏覽器裡畫**（`ssr: false`）——身分確認完之前只露出門口的載入 |
 | Backend | go-trading（Go + Gin） | 本專案唯一的資料來源，見 `../go-trading` |
 | Database | 無 | **前端沒有資料庫**；資料真相永遠在後端 |
-| Infrastructure | 本機執行 | 無 Docker、無 CI／CD、無部署目標 |
+| Infrastructure | 靜態檔映像（nginx-unprivileged）＋ k3s / Argo CD | CI（`.github/workflows/ci.yml`）驗證後建映像推 GHCR，再改 `go-trading-deploy` 的版本號；後端網址在 build 時烤進 bundle，部署版預設同源 `/api`（由 `go-trading-deploy` 的 Traefik 路由去掉 `/api` 轉給 go-trading），本機開發仍是 `http://localhost:8080` |
 | Key Libraries | TypeScript（strict）、decimal.js、SCSS（sass-embedded）、Vitest、`@vue/test-utils` | 金額一律 `decimal.js`，禁用 `number` |
 | External Services | 無 | 後端自己去打 Binance；前端只認識 go-trading |
 
@@ -87,7 +87,8 @@
   **1024** 決定導覽是抽屜還是固定側欄。這兩個數字在樣式與程式各有一份副本，兩處互指，不得出現第三份。
 - **Operational Constraints:** 後端未啟動時整個介面無資料可用——每個畫面都必須有明確的
   「連不上後端」狀態，不得留白。所有時間一律以 **UTC** 呈現與送出，不做在地時區轉換。
-- **Known Technical Debt:** 尚無 E2E 測試；尚無 K 線圖表（僅表格）；尚無 CI（驗證靠本機 husky hook）。
+- **Known Technical Debt:** 尚無 E2E 測試；尚無 K 線圖表（僅表格）。
+- **Reserved Path:** 部署站台的 `/api` 開頭路徑保留給後端（Traefik 轉送；nginx 對 `/api` 一律回 502），任何頁面路由都不得以 `/api` 開頭。
 
 ---
 
