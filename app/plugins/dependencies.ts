@@ -104,7 +104,9 @@ import { SymbolScreeningApplication } from '~/application/symbol-screening-appli
  */
 export default defineNuxtPlugin(() => {
   const runtimeConfig = useRuntimeConfig()
-  const backendBaseUrl = runtimeConfig.public.backendBaseUrl
+  // 每一個 proxy 都是 `${base}${'/路徑'}` 接起來的。base 若以 / 結尾（例如 build 時寫成 /api/），
+  // 就會變成 /api//health——同源部署下它會落到別的路由，而不是交易服務。在唯一讀它的這裡收掉。
+  const backendBaseUrl = runtimeConfig.public.backendBaseUrl.replace(/\/+$/, '')
 
   // 記著這台瀏覽器手上那一段登入的，只此一份：每一發請求都從它取得身分，
   // 而被登出時也是它先被清掉。兩份的話，其中一份會在某個時刻是舊的答案。
