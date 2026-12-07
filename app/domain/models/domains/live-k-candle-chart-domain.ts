@@ -3,8 +3,12 @@ import { OptionalFigureDomain } from '~/domain/models/domains/optional-figure-do
 import type { LiveKCandleUpdate } from '~/domain/models/entities/live-k-candle-update'
 import { KCandleChartDto } from '~/domain/models/dto/k-candle-chart-dto'
 import type { KCandleDto } from '~/domain/models/dto/k-candle-dto'
+import { FINEST_AGGREGATION_INTERVAL } from '~/domain/models/vo/aggregation-interval-vo'
 
 const MILLISECONDS_PER_MINUTE = 60 * 1000
+
+/** 即時通道一根多長：最細的那一種刻度，也就是一分鐘。 */
+const LIVE_K_CANDLE_MILLISECONDS = FINEST_AGGREGATION_INTERVAL!.minutes * MILLISECONDS_PER_MINUTE
 
 /** 留著逐分鐘明細的格子數：最新那一格與它前一格。更早的只留併好的那一根。 */
 const RAW_BUCKETS_RETAINED = 2
@@ -26,6 +30,9 @@ const RAW_BUCKETS_RETAINED = 2
  * **記憶體有上限。** 逐分鐘的明細只留最新兩格；更早被即時更新碰過的格子只留併好的那一根
  * （`settledBuckets`）。那兩格之外很少再有更新進來；真的進來時是加在併好的那一根上，
  * 所以同一分鐘若在那時重送，成交量會多算一次——那要遲到兩格以上，即時通道不會這樣送。
+ *
+ * **它答得出「圖上那一根是不是剛走完」。** 走完的是一分鐘那一根不等於圖上那一根走完了：
+ * 看一天一根時，一天裡有一千四百四十個一分鐘走完，圖上卻只走完一根。
  */
 export class LiveKCandleChartDomain {
   /** 同一份只組一次：圖與指標都會來問，每問一次都重組就白費了。 */
@@ -42,7 +49,22 @@ export class LiveKCandleChartDomain {
     private readonly settledBuckets: ReadonlyMap<number, KCandleDto> = new Map(),
     /** 從 `chart` 到現在，每一則都只動到尾巴。 */
     private readonly grewOnlyAtTail: boolean = true,
+    /** 收到過的即時 K 線落在最晚的那一格；還沒收到任何一則時是 null。 */
+    private readonly latestLiveBucketStart: number | null = null,
+    /** 最近一次說「走完了」的是哪一格——同一格只說一次。 */
+    private readonly lastClosedBucketStart: number | null = null,
+    private readonly closedABucket: boolean = false,
   ) {}
+
+  /**
+   * 剛收下的那一則是不是讓圖上一根走完了：那一格的最後一分鐘收完，
+   * 或者（那一分鐘的收盤沒收到——斷線、重接、收盤）下一格已經開始了。同一格只說一次。
+   *
+   * 指標只在這一刻重算：還在走的那一根怎麼動，都不改變它們算的那幾根已經走完的。
+   */
+  get closedAChartKCandle(): boolean {
+    return this.closedABucket
+  }
 
   /**
    * 收下一則更新，回傳併入之後的新的一份。
@@ -54,11 +76,27 @@ export class LiveKCandleChartDomain {
   applying(update: LiveKCandleUpdate): LiveKCandleChartDomain {
     const kCandle = update.kCandle
     if (kCandle === null || update.symbol !== this.chart.symbol) {
-      return this
+      return this.closedABucket
+        ? new LiveKCandleChartDomain(
+            this.chart, this.rendered, this.rawByBucket, this.settledBuckets, this.grewOnlyAtTail,
+            this.latestLiveBucketStart, this.lastClosedBucketStart)
+        : this
     }
 
     const openTime = kCandle.openTime.getTime()
     const bucketStart = this.bucketStartOf(openTime)
+
+    // 圖上那一根走完了：這一分鐘是那一格的最後一分鐘、而且收完了；
+    // 或者下一格已經開始，而上一格還沒說過走完（最後那一分鐘的收盤沒收到）。
+    const previousLatest = this.latestLiveBucketStart
+    const closesItsBucket = update.status === 'closed'
+      && this.bucketStartOf(openTime + LIVE_K_CANDLE_MILLISECONDS) > bucketStart
+      && bucketStart !== this.lastClosedBucketStart
+    const rolledOver = previousLatest !== null && bucketStart > previousLatest
+      && previousLatest !== this.lastClosedBucketStart
+    const lastClosedBucketStart = closesItsBucket
+      ? bucketStart
+      : rolledOver ? previousLatest : this.lastClosedBucketStart
     const rawByBucket = new Map(this.rawByBucket)
     const settledBuckets = new Map(this.settledBuckets)
 
@@ -102,7 +140,10 @@ export class LiveKCandleChartDomain {
     }
 
     return new LiveKCandleChartDomain(
-      this.chart, rendered, rawByBucket, settledBuckets, this.grewOnlyAtTail && atTail)
+      this.chart, rendered, rawByBucket, settledBuckets, this.grewOnlyAtTail && atTail,
+      previousLatest === null ? bucketStart : Math.max(previousLatest, bucketStart),
+      lastClosedBucketStart,
+      closesItsBucket || rolledOver)
   }
 
   /**
@@ -142,6 +183,9 @@ export class LiveKCandleChartDomain {
       [...byOpenTime.values()].sort((earlier, later) => earlier.openTime.getTime() - later.openTime.getTime()),
       rawByBucket,
       settledBuckets,
+      true,
+      this.latestLiveBucketStart,
+      this.lastClosedBucketStart,
     )
   }
 

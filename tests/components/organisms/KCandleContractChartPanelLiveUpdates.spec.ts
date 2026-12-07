@@ -379,6 +379,20 @@ describe('跟不動時明說', () => {
     expect(drawnCloses(wrapper).at(-1)).toBe('64050')
   })
 
+  it('斷了的那一則不換掉手上那張圖：圖還是同一張', async () => {
+    const feed = controllableFeed()
+    const wrapper = await mountPanel(feed)
+    // 圖上那一根（十五分鐘）剛走完：之後那一則交回來的是另一份同樣內容的圖。
+    feed.report('closed', '2026-09-23T12:14:00.000Z', '64050')
+    await flushPromises()
+    const before = wrapper.findComponent(KCandleChart).props('chart')
+
+    feed.report('stalled')
+    await flushPromises()
+
+    expect(wrapper.findComponent(KCandleChart).props('chart')).toBe(before)
+  })
+
   it('通道結束了：說不會自己重新連上、要確認合約追蹤名單再重新整理，圖照樣顯示', async () => {
     const feed = controllableFeed()
     const wrapper = await mountPanel(feed)

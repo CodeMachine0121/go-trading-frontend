@@ -40,7 +40,7 @@ export class LiveKCandleService {
 
       onReport(new LiveKCandleReportDto(
         liveChart.toChartDto(),
-        update.status === 'closed',
+        liveChart.closedAChartKCandle,
         update.status === 'stalled',
         update.status === 'unavailable',
         update.status === 'marketClosed',

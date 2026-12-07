@@ -285,12 +285,12 @@ describe('合約圖表畫出指標', () => {
     expect(sentRequest(vi.mocked(calculateIndicator), calls.length - 1).aggregationInterval.value).toBe('4h')
   })
 
-  it('追蹤名單上的合約標的一根走完時在背景重算一次', async () => {
+  it('追蹤名單上的合約標的，圖上一根（十五分鐘）走完時在背景重算一次', async () => {
     const { wrapper, calculateIndicator, recalculateIndicator, feed } = await mountPanel()
     await applyStrategyScript(wrapper, 116)
     const calculationsBefore = vi.mocked(calculateIndicator).mock.calls.length
 
-    feed.reportClosed('2026-09-23T12:00:00.000Z')
+    feed.reportClosed('2026-09-23T11:59:00.000Z')
     await flushPromises()
 
     expect(recalculateIndicator).toHaveBeenCalledTimes(1)
@@ -304,7 +304,7 @@ describe('合約圖表畫出指標', () => {
     })
     await applyStrategyScript(wrapper, 116)
 
-    feed.reportClosed('2026-09-23T12:00:00.000Z')
+    feed.reportClosed('2026-09-23T11:59:00.000Z')
     await flushPromises()
 
     expect(recalculateIndicator).not.toHaveBeenCalled()

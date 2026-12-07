@@ -281,9 +281,13 @@ function followTheMarket(followedChart: KCandleChartDto) {
         return
       }
 
-      // 跟不動了就由提示明說；那一則帶回來的圖就是手上這一張，照樣顯示——
-      // 沒有的是「即時」，不是「圖表」。
+      // 跟不動了就由提示明說；圖照樣顯示手上這一張——沒有的是「即時」，不是「圖表」。
+      // 那一則帶不來任何新的 K 線，不必拿它換掉手上那張圖。
       latestLiveReport.value = report
+      if (!report.isTrading) {
+        return
+      }
+
       chart.value = report.chart
 
       if (report.hasClosedAKCandle) {

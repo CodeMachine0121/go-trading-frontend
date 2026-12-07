@@ -426,3 +426,61 @@ describe('每一則只動到它落進的那一格', () => {
     ])
   })
 })
+
+describe('圖上那一根是不是剛走完', () => {
+  function closedAt(openTime: string) {
+    return new LiveKCandleUpdate('BTCUSDT', 'closed', kCandleOf(openTime))
+  }
+
+  /** 依序收下每一則，交出每一則之後「走完了沒」。 */
+  function closesAfter(interval: string, updates: LiveKCandleUpdate[]): boolean[] {
+    const verdicts: boolean[] = []
+    updates.reduce((live, update) => {
+      const next = live.applying(update)
+      verdicts.push(next.closedAChartKCandle)
+
+      return next
+    }, new LiveKCandleChartDomain(chartOf(interval, ['2026-09-03T00:00:00.000Z'])))
+
+    return verdicts
+  }
+
+  it.each([
+    { interval: '1m', lastMinute: '2026-09-03T10:00:00.000Z', inside: [] as string[] },
+    { interval: '5m', lastMinute: '2026-09-03T10:04:00.000Z', inside: ['2026-09-03T10:00:00.000Z', '2026-09-03T10:03:00.000Z'] },
+    { interval: '15m', lastMinute: '2026-09-03T10:14:00.000Z', inside: ['2026-09-03T10:00:00.000Z', '2026-09-03T10:13:00.000Z'] },
+    { interval: '1h', lastMinute: '2026-09-03T10:59:00.000Z', inside: ['2026-09-03T10:00:00.000Z', '2026-09-03T10:58:00.000Z'] },
+    { interval: '4h', lastMinute: '2026-09-03T11:59:00.000Z', inside: ['2026-09-03T08:00:00.000Z', '2026-09-03T10:59:00.000Z'] },
+    { interval: '1d', lastMinute: '2026-09-03T23:59:00.000Z', inside: ['2026-09-03T10:00:00.000Z', '2026-09-03T23:58:00.000Z'] },
+  ])('看 $interval 一根時：那一根裡的分鐘走完不算，最後一分鐘走完算一次，重送一次不再算', ({ interval, lastMinute, inside }) => {
+    const verdicts = closesAfter(interval, [...inside, lastMinute, lastMinute].map(closedAt))
+
+    expect(verdicts).toEqual([...inside.map(() => false), true, false])
+  })
+
+  it('沒收到最後一分鐘的收盤、下一格就開始了：下一格的第一則算一次', () => {
+    expect(closesAfter('1h', [
+      formingAt('2026-09-03T10:57:00.000Z'),
+      formingAt('2026-09-03T11:00:00.000Z'),
+      formingAt('2026-09-03T11:01:00.000Z'),
+    ])).toEqual([false, true, false])
+  })
+
+  it('最後一分鐘走完、下一格接著開始：只算前一則那一次', () => {
+    expect(closesAfter('1h', [
+      closedAt('2026-09-03T10:59:00.000Z'),
+      formingAt('2026-09-03T11:00:00.000Z'),
+    ])).toEqual([true, false])
+  })
+
+  it('還在走的那一分鐘不算', () => {
+    expect(closesAfter('1m', [formingAt('2026-09-03T10:00:00.000Z')])).toEqual([false])
+  })
+
+  it('說它跟不動了的那一則不算——上一則算過也一樣', () => {
+    expect(closesAfter('1m', [
+      closedAt('2026-09-03T10:00:00.000Z'),
+      new LiveKCandleUpdate('BTCUSDT', 'stalled', null),
+    ])).toEqual([true, false])
+  })
+})
