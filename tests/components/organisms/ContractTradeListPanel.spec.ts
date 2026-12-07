@@ -4,13 +4,18 @@ import { nextTick } from 'vue'
 import ContractTradeListPanel from '~/components/organisms/ContractTradeListPanel.vue'
 import { ContractTradeListDomain } from '~/domain/models/domains/contract-trade-list-domain'
 import { ContractTradeListFilterDto } from '~/domain/models/dto/contract-trade-list-filter-dto'
+import { ContractTradeJournalSnapshotDto } from '~/domain/models/dto/contract-trade-journal-snapshot-dto'
+import { ContractTradeListQueryDto } from '~/domain/models/dto/contract-trade-list-query-dto'
 import { buildStatistics, buildSummary, measured } from '../../fixtures/contract-trade-journal'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
 
 const STUBS = { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
 
 function listOf(summaries = [buildSummary(), buildSummary({ id: 32, status: 'open', netProfit: null, averageExitPrice: null, floatingProfit: measured('38.2') })], closedTradeCount = 30) {
-  return new ContractTradeListDomain(summaries, buildStatistics({ closedTradeCount }), new ContractTradeListFilterDto()).toDto()
+  const snapshot = new ContractTradeJournalSnapshotDto(
+    summaries, summaries.length, buildStatistics({ closedTradeCount }), summaries, new ContractTradeListQueryDto(null, null, 200))
+
+  return new ContractTradeListDomain(snapshot, new ContractTradeListFilterDto()).toDto()
 }
 
 function mountPanel(props: Record<string, unknown> = {}) {

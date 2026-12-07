@@ -108,9 +108,8 @@ describe('SpotTradeForm：記一筆', () => {
     expect(wrapper.get('[data-testid="form-rejection-go"]').text()).toContain('加一筆買進')
   })
 
-  it('第一筆存好但後面的沒存成功：說已建立哪一筆並提供前往', async () => {
-    recordProxy.recordTrade.mockResolvedValue(buildSpotRecord({ status: 'open' }))
-    recordProxy.addFill.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('賣出超過持有 1000'), null))
+  it('多筆買賣被整批拒絕時只寫原話，不提供前往（什麼都沒建立），每一筆都留著', async () => {
+    recordProxy.recordTrade.mockRejectedValue(new TradeRejectedError(new UntranslatedTextVo('賣出超過持有 1000'), null))
     const wrapper = mountForm()
     await flushPromises()
 
@@ -125,9 +124,9 @@ describe('SpotTradeForm：記一筆', () => {
     await wrapper.get('[data-testid="spot-trade-form"]').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="form-rejection"]').text()).toContain('已建立 #5')
-    expect(wrapper.get('[data-testid="form-rejection-go"]').attributes('href')).toBe('/spot-trade-journal/5')
-    expect(wrapper.get('[data-testid="form-rejection-go"]').text()).toBe('前往 #5')
+    expect(wrapper.get('[data-testid="form-rejection"]').text()).toContain('賣出超過持有 1000')
+    expect(wrapper.find('[data-testid="form-rejection-go"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="fill-price"]')).toHaveLength(2)
   })
 
   it('台股數量不是整數時交易服務的拒絕寫在數量旁', async () => {
@@ -323,7 +322,7 @@ describe('SpotTradeForm：從連結打開', () => {
 describe('SpotTradeForm：對既有交易加一筆', () => {
   it('出場連結帶進來的是賣出，預填全部持有', async () => {
     recordProxy.findJournalLink.mockResolvedValue(prefill('addSellFill', 'sell'))
-    recordProxy.addFill.mockResolvedValue(buildSpotRecord())
+    recordProxy.addFills.mockResolvedValue(buildSpotRecord())
     const wrapper = mountForm({
       existingRecord: buildSpotRecord({ status: 'open' }).toDomain().toDto(),
       journalLinkIdentifier: 'link-88',
@@ -338,7 +337,7 @@ describe('SpotTradeForm：對既有交易加一筆', () => {
     await wrapper.get('[data-testid="spot-trade-form"]').trigger('submit')
     await flushPromises()
 
-    expect(recordProxy.addFill.mock.calls[0]?.[1]).toMatchObject({ kind: 'sell' })
+    expect(recordProxy.addFills.mock.calls[0]?.[1]).toMatchObject([{ kind: 'sell' }])
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
