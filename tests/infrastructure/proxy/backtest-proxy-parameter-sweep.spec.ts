@@ -26,17 +26,17 @@ function scriptRequestOf(parameterSweep: ParameterSweepDto | null): BacktestRequ
   return new BacktestRequestDomain(new BacktestRequestDto(
     'BTCUSDT', '1h', START_TIME, END_TIME, 'return indicator.Buy', 'signal', [],
     new Decimal('10000'), 'percentage', new Decimal('50'),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
     undefined, 'close', null, parameterSweep))
 }
 
 function tradingStrategyRequestOf(parameterSweep: ParameterSweepDto | null): TradingStrategyBacktestRequestDomain {
   return new TradingStrategyBacktestRequestDomain(new TradingStrategyBacktestRequestDto(
     7, 'BTCUSDT', START_TIME, END_TIME, new Decimal('10000'), 'percentage', new Decimal('50'),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), 'close', null, parameterSweep))
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), 'close', null, parameterSweep))
 }
 
-const TERMS = new ContractBacktestTermsDomain(new ContractBacktestTermsDto(new Decimal(0), new Decimal(0), 'longShort'))
+const TERMS = new ContractBacktestTermsDomain(new ContractBacktestTermsDto(new Decimal(0), 'longShort'))
 
 function stubbedFetch() {
   const fetchMock = vi.fn().mockResolvedValue(queuedRunWire())
