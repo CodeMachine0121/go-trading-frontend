@@ -172,6 +172,15 @@ describe('BacktestRunProxy 參數掃描', () => {
     expect(page.runs[0]!.parameterSweep).toBeNull()
   })
 
+  it('一般回測把這個鍵寫成 null，也讀成 null', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ runs: [queuedRunWire({ parameterSweep: null })], totalCount: 1 }))
+
+    const page = await proxyUnderTest().listRuns(
+      new BacktestRunListQueryDomain(new BacktestRunListQueryDto()), false)
+
+    expect(page.runs[0]!.parameterSweep).toBeNull()
+  })
+
   it('點開完成的參數掃描：result 是矩陣，不是一張成績單；成績單只留純量欄位', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
       ...queuedRunWire({ kind: 'contractScript', status: 'succeeded', parameterSweep: sweepWire }),

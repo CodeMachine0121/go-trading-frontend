@@ -60,11 +60,11 @@ export type BacktestRunWire = {
   maximumDrawdown: number | null
   tradeCount: number | null
   failureReason: string
-  /** 一般回測不帶這個鍵；參數掃描帶它掃了哪幾軸、共幾格。 */
+  /** 一般回測不帶這個鍵（寫成 null 也一樣讀）；參數掃描帶它掃了哪幾軸、共幾格。 */
   parameterSweep?: {
     axes: ParameterSweepAxisWire[]
     cellCount: number
-  }
+  } | null
 }
 
 /** 點開一筆時多帶的成績單（參數掃描是矩陣）；沒完成是 `null`。 */
@@ -128,7 +128,7 @@ export function toBacktestRun(
     wire.tradeCount,
     wire.failureReason,
     result,
-    wire.parameterSweep === undefined
+    wire.parameterSweep === undefined || wire.parameterSweep === null
       ? null
       : new BacktestRunParameterSweep(
           wire.parameterSweep.axes.map(toParameterSweepAxis), wire.parameterSweep.cellCount),
