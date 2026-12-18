@@ -133,3 +133,38 @@ describe('TradingStrategyBacktestPane 掃描軸跟著改存的交易策略走', 
     expect(wrapper.findAll('[data-testid="parameter-sweep-axis"]')).toHaveLength(1)
   })
 })
+
+describe('TradingStrategyBacktestPane 被掃的那一格留下的字不算數', () => {
+  async function sweepByList(wrapper: ReturnType<typeof mountPane>, field: string, values: string) {
+    await wrapper.get('[data-testid="parameter-sweep-add-axis-button"]').trigger('click')
+    await wrapper.get('[data-testid="parameter-sweep-field-select"]').setValue(field)
+    await wrapper.get('[data-testid="parameter-sweep-mode-select"]').setValue('list')
+    await wrapper.get('[data-testid="parameter-sweep-values-input"]').setValue(values)
+  }
+
+  it('止損距離填了 -5 再拿去掃 1、2、3：照樣送出，基礎要求的止損是零', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-stop-loss-percentage-input"]').setValue('-5')
+    await sweepByList(wrapper, 'stopLossPercentage', '1, 2, 3')
+    await fillSymbolAndRun(wrapper)
+
+    const request = vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0]
+    expect(request.stopLossPercentage.isZero()).toBe(true)
+    expect(request.parameterSweep!.cellCount()).toBe(3)
+  })
+
+  it('合約的槓桿填了 0.5 再拿去掃 1、2、3：照樣送出，基礎要求的槓桿是零（沒說）', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy, { replaysOnContractAccount: true })
+
+    await wrapper.get('[data-testid="backtest-leverage-input"]').setValue('0.5')
+    await sweepByList(wrapper, 'leverage', '1, 2, 3')
+    await fillSymbolAndRun(wrapper, 'contract-symbol-select')
+
+    const [request, terms] = vi.mocked(proxy.submitContractTradingStrategyBacktest).mock.calls[0]!
+    expect(terms.leverage.isZero()).toBe(true)
+    expect(request.parameterSweep!.cellCount()).toBe(3)
+  })
+})

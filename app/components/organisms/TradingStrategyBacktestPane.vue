@@ -10,6 +10,7 @@ import BacktestRuleGuideDialog from '~/components/molecules/BacktestRuleGuideDia
 import BacktestRunPanel from '~/components/organisms/BacktestRunPanel.vue'
 import ParameterSweepFields from '~/components/molecules/ParameterSweepFields.vue'
 import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
 import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
 import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import type { BacktestApplication } from '~/application/backtest-application'
@@ -144,7 +145,7 @@ watch(() => savedGeneration, () => backtestRun.clear())
 async function runBacktest() {
   if (replaysOnContractAccount) {
     await backtestRun.runContract(buildRequest, () => new ContractBacktestTermsDto(
-      new Decimal(leverage.value === '' ? 0 : leverage.value),
+      conditionNumber('leverage', leverage.value),
       tradingMode.value as ContractTradingMode,
     ))
 
@@ -166,18 +167,27 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
     // 留白是零，而零就是「沒有這個出場」。上面兩格留白讀成 `NaN`（一個錯誤），
     // 這兩格讀成零（一個意思）——因為沒填初始資金是一件事情沒講完，
     // 而沒填停損距離本來就是一個完整的回答。
-    new Decimal(stopLossPercentage.value === '' ? 0 : stopLossPercentage.value),
-    new Decimal(takeProfitPercentage.value === '' ? 0 : takeProfitPercentage.value),
+    conditionNumber('stopLossPercentage', stopLossPercentage.value),
+    conditionNumber('takeProfitPercentage', takeProfitPercentage.value),
     // 兩個費率與上面兩格同一條規則：留白讀成零，而零就是「這一側不收費」。
-    new Decimal(entryCostPercentage.value === '' ? 0 : entryCostPercentage.value),
-    new Decimal(exitCostPercentage.value === '' ? 0 : exitCostPercentage.value),
+    conditionNumber('entryCostPercentage', entryCostPercentage.value),
+    conditionNumber('exitCostPercentage', exitCostPercentage.value),
     // 滑點同一條規則：留白讀成零，而零就是「不計」。現貨與合約都送這一格。
-    new Decimal(slippagePercentage.value === '' ? 0 : slippagePercentage.value),
+    conditionNumber('slippagePercentage', slippagePercentage.value),
     fillTiming.value as FillTiming,
     // 留白就是不切分；填了就照使用者的時區讀成那一刻。
     validationStartTime.value === '' ? null : timeZone.parseMinuteInput(validationStartTime.value),
     parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
   )
+}
+
+/**
+ * 一格回測條件送出去的數字。留白是零，而零就是「沒說」。
+ * 被掃的那一格也是零：它停用前留下的字不算數——每一格都照掃描軸的值跑，
+ * 使用者也改不動一格停用的輸入框，所以不能讓它擋下送出。
+ */
+function conditionNumber(field: ParameterSweepField, value: string): Decimal {
+  return parameterSweepOverview.value.sweptFields.includes(field) || value === '' ? new Decimal(0) : new Decimal(value)
 }
 </script>
 

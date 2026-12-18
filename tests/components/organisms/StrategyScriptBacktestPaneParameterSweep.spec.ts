@@ -251,6 +251,48 @@ describe('StrategyScriptBacktestPane 合約的參數掃描', () => {
   })
 })
 
+describe('StrategyScriptBacktestPane 被掃的那一格留下的字不算數', () => {
+  it('止損距離填了 -5 再拿去掃 1、2、3：照樣送出，基礎要求的止損是零', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-stop-loss-percentage-input"]').setValue('-5')
+    await addAxis(wrapper)
+    await fillList(wrapper, 0, 'stopLossPercentage', '1, 2, 3')
+    await submit(wrapper)
+
+    const request = vi.mocked(proxy.submitBacktest).mock.calls[0]![0]
+    expect(request.stopLossPercentage.isZero()).toBe(true)
+    expect(request.parameterSweep!.cellCount()).toBe(3)
+  })
+
+  it('合約的槓桿填了 0.5 再拿去掃 1、2、3：照樣送出，基礎要求的槓桿是零（沒說）', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy, { replaysOnContractAccount: true })
+
+    await wrapper.get('[data-testid="backtest-leverage-input"]').setValue('0.5')
+    await addAxis(wrapper)
+    await fillList(wrapper, 0, 'leverage', '1, 2, 3')
+    await submit(wrapper)
+
+    const [request, terms] = vi.mocked(proxy.submitContractBacktest).mock.calls[0]!
+    expect(terms.leverage.isZero()).toBe(true)
+    expect(request.parameterSweep!.cellCount()).toBe(3)
+  })
+
+  it('同一個 -5 沒有被掃時照樣擋下', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-stop-loss-percentage-input"]').setValue('-5')
+    await addAxis(wrapper)
+    await fillList(wrapper, 0, 'takeProfitPercentage', '1, 2')
+    await submit(wrapper)
+
+    expect(proxy.submitBacktest).not.toHaveBeenCalled()
+  })
+})
+
 describe('StrategyScriptBacktestPane 掃描軸跟著能掃的參數走', () => {
   /** 掃「均線週期」10..30，再掃止損距離 1、2。 */
   async function sweepMovingAverageAndStopLoss(wrapper: Pane) {
