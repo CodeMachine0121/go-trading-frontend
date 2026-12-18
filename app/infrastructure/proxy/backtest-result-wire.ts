@@ -5,6 +5,7 @@ import type { PositionDirection } from '~/domain/models/vo/position-direction-vo
 import type { TradeExitReason } from '~/domain/models/vo/trade-exit-reason-vo'
 import {
   Backtest,
+  BacktestRiskAdjustedReturn,
   BacktestTradeStatistics,
   ClosedTrade,
   ContractBacktestFigures,
@@ -96,6 +97,14 @@ export type BacktestWire = {
     averageHoldingSeconds?: number | null
     maximumConsecutiveLossCount?: number
     costToGrossProfitRatio?: number | null
+    /**
+     * 風險調整後報酬三格。`null` 是「不適用」。
+     *
+     * 選填，因為比這一刀早存下的回測輪次與交易服務不說——那時就是三格都不適用。
+     */
+    sharpeRatio?: number | null
+    sortinoRatio?: number | null
+    calmarRatio?: number | null
   }
   closedTrades: ClosedTradeWire[] | null
   equityCurve: EquityPointWire[] | null
@@ -184,6 +193,7 @@ export function toContractBacktest(wire: ContractBacktestWire): Backtest {
     validationStartTimeOf(wire),
     wire.inSample === undefined ? null : toContractBacktest(wire.inSample),
     wire.validation === undefined ? null : toContractBacktest(wire.validation),
+    riskAdjustedReturnOf(wire.summary),
   )
 }
 
@@ -227,6 +237,7 @@ export function toBacktest(wire: BacktestWire): Backtest {
     validationStartTimeOf(wire),
     wire.inSample === undefined ? null : toBacktest(wire.inSample),
     wire.validation === undefined ? null : toBacktest(wire.validation),
+    riskAdjustedReturnOf(wire.summary),
   )
 }
 
@@ -243,6 +254,15 @@ function tradeStatisticsOf(summary: BacktestWire['summary']): BacktestTradeStati
     summary.averageHoldingSeconds ?? null,
     summary.maximumConsecutiveLossCount ?? 0,
     summary.costToGrossProfitRatio ?? null,
+  )
+}
+
+/** 風險調整後報酬三格，兩種重演讀法一樣。沒說的讀成不適用——比這一刀早的回測輪次根本沒算。 */
+function riskAdjustedReturnOf(summary: BacktestWire['summary']): BacktestRiskAdjustedReturn {
+  return new BacktestRiskAdjustedReturn(
+    summary.sharpeRatio ?? null,
+    summary.sortinoRatio ?? null,
+    summary.calmarRatio ?? null,
   )
 }
 

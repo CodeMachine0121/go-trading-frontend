@@ -11,6 +11,7 @@ import { EquityPointDto } from '~/domain/models/dto/equity-point-dto'
 import { ContractClosedTradeDto } from '~/domain/models/dto/contract-closed-trade-dto'
 import { ContractBacktestFiguresDomain } from '~/domain/models/domains/contract-backtest-figures-domain'
 import { BacktestTradeStatisticsDomain } from '~/domain/models/domains/backtest-trade-statistics-domain'
+import { BacktestRiskAdjustedReturnDomain } from '~/domain/models/domains/backtest-risk-adjusted-return-domain'
 import { EquityCurveSamplingDomain } from '~/domain/models/domains/equity-curve-sampling-domain'
 import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import type { BacktestResultSectionKind } from '~/domain/models/dto/backtest-result-section-dto'
@@ -186,6 +187,7 @@ export class BacktestDomain {
         : new ContractBacktestFiguresDomain(this.backtest.contractFigures).toSummaryDto(),
       new BacktestTradeStatisticsDomain(this.backtest.tradeStatistics).toDto(),
       new FillTimingDomain(this.backtest.fillTiming).label(),
+      new BacktestRiskAdjustedReturnDomain(this.backtest.riskAdjustedReturn).toDto(),
     )
   }
 

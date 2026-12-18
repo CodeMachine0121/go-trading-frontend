@@ -3,7 +3,7 @@
 **Project:** go-trading-frontend
 **Bounded Context:** K 線行情操作介面（K-Line Market Data Console）
 **Maintainer:** James Hsueh
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-18
 
 > 本文件只記錄**現在有效的詞彙**，不記錄變更歷史。詞彙不再使用就直接刪除該列。
 >
@@ -242,6 +242,7 @@
 | 驗證段 | `BacktestResultDto.validation` | 驗證段 | 驗證起點到終點那一段的結果。分段結果的**第一塊、最醒目**，寫著「這一段是調參數時沒看過的行情，以它為準」 | Confirmed |
 | 調參段 | `BacktestResultDto.inSample` | 調參段 | 起點到驗證起點之前那一段的結果，寫著「這一段是拿來調參數的，成績好看是應該的」 | Confirmed |
 | 五格交易統計 | `BacktestTradeStatisticsDto` | 獲利因子／每筆期望值／平均持倉時間／最大連續虧損／成本佔毛利 | 成績單上只算已平倉交易的五格；不適用照寫「不適用」，最大連續虧損零也照寫。平均持倉時間取最大的兩個單位（例如「2 小時 30 分」「3 天 4 小時」），不到一分鐘寫秒 | Confirmed |
+| 風險調整後報酬 | *(尚未實作)* `BacktestRiskAdjustedReturnDto` | 夏普比率／索提諾比率／卡瑪比率 | 成績單上由交易服務用完整資金曲線算好的三格（每日報酬、台股 252／加密貨幣 365 天年化、無風險利率 0）；網頁不計算。寫到兩位小數、負值照寫，算不出來或交易服務沒回報（舊回測輪次）寫「不適用」；下方一行讀法說明一律顯示 | Confirmed |
 | 曲線取樣 | `EquityCurveSamplingDomain` | — | 畫資金曲線時點數超過兩千，就把曲線切成一千段、每段留最高與最低兩點，頭尾一定在。**只影響畫圖**，成績單的數字一律照完整結果 | Confirmed |
 | 重演逾時 | `BacktestTimeAllowanceSpentError` | 這一次沒在時間內跑完 | 交易服務說整次重演沒在允許時間內跑完：**沒有成績單**，建議縮短期間或改用粗一點的彙總刻度。與算式失敗、請求被拒、後端壞了分開說 | Confirmed |
 | 合約交易明細 | `ContractClosedTradeDto` | 槓桿／數量／保證金／資金費用 | 合約重演每一筆多出的四欄；方向照實寫做多或做空 | Confirmed |
