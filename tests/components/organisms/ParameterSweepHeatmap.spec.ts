@@ -58,8 +58,13 @@ describe('ParameterSweepHeatmap 點開完成的掃描', () => {
     expect(options.map(option => option.text())).toEqual(['總報酬率', 'sharpeRatio'])
   })
 
-  it('沒有「最佳」標記', () => {
-    expect(mountHeatmap(movingAverageByStopLossMatrix()).text()).not.toContain('最佳')
+  it('沒有「最佳」標記，也沒有哪一格被圈出來', () => {
+    const wrapper = mountHeatmap(movingAverageByStopLossMatrix())
+    const cells = wrapper.findAll('[data-testid="parameter-sweep-cell"]')
+
+    expect(wrapper.text()).not.toContain('最佳')
+    expect(new Set(cells.map(cell => cell.classes().join(' '))).size).toBe(1)
+    expect(new Set(cells.map(cell => Object.keys(cell.attributes()).sort().join(','))).size).toBe(1)
   })
 })
 
