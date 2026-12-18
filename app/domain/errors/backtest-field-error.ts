@@ -20,6 +20,10 @@ export type BacktestField
   // 短線回測多問的兩格。
     | 'fillTiming'
     | 'validationStartTime'
+  // 參數掃描：拒絕落在哪一軸旁邊；整個區塊的問題（例如軸太多）落在區塊上。
+    | 'parameterSweepFirstAxis'
+    | 'parameterSweepSecondAxis'
+    | 'parameterSweep'
 
 /** 哨兵錯誤：使用者自己可以修正的輸入錯誤（欄位層級）。 */
 export class BacktestFieldError extends LocalizedError {

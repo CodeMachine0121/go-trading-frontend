@@ -7,6 +7,7 @@ import AppToast from '~/components/atoms/AppToast.vue'
 import TradingStrategyBacktestPane from '~/components/organisms/TradingStrategyBacktestPane.vue'
 import TradingStrategyWorkbench from '~/components/organisms/TradingStrategyWorkbench.vue'
 import { useTradingStrategyWorkbench } from '~/composables/use-trading-strategy-workbench'
+import { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 
 definePageMeta({
   layout: 'console',
@@ -111,6 +112,11 @@ watch(() => workbench.createdId.value, (createdId) => {
   }
 })
 
+/** 參數掃描能掃的策略腳本參數：存下來的那一份，每一個信號來源各自宣告的那幾個。 */
+const sweepableParameters = computed(() => (workbench.editing.value?.signalSources ?? []).flatMap(
+  signalSource => (workbench.parameterNamesByStrategyScriptId.value[signalSource.strategyScriptId] ?? [])
+    .map(name => new ParameterSweepScriptParameterDto(name, signalSource.label))))
+
 const { selectedTimeZone } = useSelectedTimeZone()
 
 // 現在這個寬度代表什麼。這一頁用到的是「步驟卡的設定擺在旁邊，還是從下方拉出」。
@@ -211,6 +217,7 @@ const { localize } = useLocalizedText()
         :saved-generation="workbench.savedGeneration.value"
         :market-data-kind="workbench.editing.value?.marketDataKind ?? 'kCandle'"
         :replays-on-contract-account="workbench.editing.value?.replaysOnContractAccount ?? false"
+        :sweepable-parameters="sweepableParameters"
       />
     </template>
   </div>

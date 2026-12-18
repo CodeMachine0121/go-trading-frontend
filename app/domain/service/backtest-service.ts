@@ -33,6 +33,13 @@ import { MarketDataKindDomain } from '~/domain/models/domains/market-data-kind-d
 import type { FillTimingOptionDto } from '~/domain/models/dto/fill-timing-option-dto'
 import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import { FILL_TIMINGS } from '~/domain/models/vo/fill-timing-vo'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import type { ParameterSweepOverviewDto } from '~/domain/models/dto/parameter-sweep-overview-dto'
+import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
+import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
+import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import { ParameterSweepFieldOptionsDomain } from '~/domain/models/domains/parameter-sweep-field-options-domain'
 
 /**
  * 沒特別填時一開始有多少錢。
@@ -182,6 +189,30 @@ export class BacktestService {
       : BACKTEST_RULES
 
     return rules.map(rule => rule.toDto())
+  }
+
+  /**
+   * 參數掃描的軸能掃哪幾格：回測條件在前，策略腳本參數在後。
+   * 合約帳戶上的重演多槓桿與滑點；交易策略的參數寫明是哪一個信號來源的。
+   */
+  listParameterSweepFieldOptions(
+    replaysOnContractAccount: boolean, scriptParameters: readonly ParameterSweepScriptParameterDto[],
+  ): ParameterSweepFieldOptionDto[] {
+    return new ParameterSweepFieldOptionsDomain(replaysOnContractAccount, scriptParameters).toOptionDtos()
+  }
+
+  /** 只留下這一次還掃得到的那幾軸：指著已經不在的參數或信號來源的那一軸拿掉。 */
+  keepOfferedParameterSweepAxes(
+    replaysOnContractAccount: boolean,
+    scriptParameters: readonly ParameterSweepScriptParameterDto[],
+    axes: readonly ParameterSweepAxisDto[],
+  ): ParameterSweepAxisDto[] {
+    return new ParameterSweepFieldOptionsDomain(replaysOnContractAccount, scriptParameters).keepOffered(axes)
+  }
+
+  /** 填軸時的即時說明：共幾格、還能不能加一軸、哪幾格條件改由掃描決定。 */
+  describeParameterSweep(parameterSweepDto: ParameterSweepDto): ParameterSweepOverviewDto {
+    return new ParameterSweepDomain(parameterSweepDto).toOverviewDto()
   }
 
   /** 信號種類的算式能回傳什麼——三個值，排成一張對照表。 */

@@ -1,6 +1,7 @@
 import type Decimal from 'decimal.js'
 import type { PositionSizingMode } from '~/domain/models/vo/position-sizing-mode-vo'
 import type { FillTiming } from '~/domain/models/vo/fill-timing-vo'
+import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
 
 /**
  * DTO：使用者在重演一份交易策略那一格填的原始輸入。
@@ -43,5 +44,7 @@ export class TradingStrategyBacktestRequestDto {
     public readonly fillTiming: FillTiming = 'close',
     /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
     public readonly validationStartTime: Date | null = null,
+    /** 一到兩個掃描軸；`null` 就是只跑這一組條件（與沒有參數掃描以前一樣）。 */
+    public readonly parameterSweep: ParameterSweepDto | null = null,
   ) {}
 }

@@ -4,11 +4,12 @@ import AppAlert from '~/components/atoms/AppAlert.vue'
 import AppModal from '~/components/atoms/AppModal.vue'
 import BacktestRunStatusBadge from '~/components/molecules/BacktestRunStatusBadge.vue'
 import BacktestResultSections from '~/components/organisms/BacktestResultSections.vue'
+import ParameterSweepHeatmap from '~/components/organisms/ParameterSweepHeatmap.vue'
 import type { BacktestRunDetailDto } from '~/domain/models/dto/backtest-run-detail-dto'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 
-// 有機體：點開一筆輪次——完成的畫成績單，沒完成的說它現在怎麼了。
+// 有機體：點開一筆輪次——完成的畫成績單（參數掃描畫熱度圖），沒完成的說它現在怎麼了。
 const { open, detail, loading, failureMessage, timeZone } = defineProps<{
   open: boolean
   detail: BacktestRunDetailDto | null
@@ -52,7 +53,7 @@ const { localize } = useLocalizedText()
         </div>
 
         <p
-          v-if="detail.run.outcome !== null && detail.result === null"
+          v-if="detail.run.outcome !== null && detail.result === null && detail.parameterSweep === null"
           class="backtest-run-detail-dialog__outcome"
           data-testid="backtest-run-detail-outcome"
         >
@@ -63,6 +64,10 @@ const { localize } = useLocalizedText()
           v-if="detail.result !== null"
           :result="detail.result"
           :time-zone="timeZone"
+        />
+        <ParameterSweepHeatmap
+          v-else-if="detail.parameterSweep !== null"
+          :matrix="detail.parameterSweep"
         />
         <p
           v-else-if="detail.run.outcome === null"

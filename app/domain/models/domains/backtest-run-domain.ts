@@ -13,6 +13,7 @@ import { BacktestRunDetailDto } from '~/domain/models/dto/backtest-run-detail-dt
 
 const PART_SEPARATOR = new LocalizedTextVo(' · ', ' · ')
 const RATE_FRACTION_DIGITS = 1
+const AXIS_SEPARATOR = new LocalizedTextVo(' × ', ' × ')
 
 /**
  * Domain Model：一筆回測輪次在畫面上該長什麼樣——狀態詞與語氣、還跟不跟、能不能取消、
@@ -54,9 +55,24 @@ export class BacktestRunDomain {
     return this.statusDomain.tone
   }
 
-  /** 標的、刻度，合約的另寫槓桿與交易模式：`BTCUSDT · 1 小時 · 2x · 只做多`。 */
+  /**
+   * 標的、刻度，合約的另寫槓桿與交易模式：`BTCUSDT · 1 小時 · 2x · 只做多`。
+   *
+   * 參數掃描先說它是參數掃描、掃了哪幾軸、共幾格——一眼分得出它不是一次普通回測：
+   * `參數掃描 · 均線週期 × 止損距離 · 6 格 · BTCUSDT · 1 小時`。
+   */
   get description(): LocalizedTextVo {
+    const parameterSweep = this.run.parameterSweep
+    const parameterSweepParts = parameterSweep === null
+      ? []
+      : [
+          new LocalizedTextVo('參數掃描', 'Parameter sweep'),
+          AXIS_SEPARATOR.join(parameterSweep.axes.map(axis => axis.toFieldDomain().label())),
+          new LocalizedTextVo(`${parameterSweep.cellCount} 格`, `${parameterSweep.cellCount} cells`),
+        ]
+
     return PART_SEPARATOR.join([
+      ...parameterSweepParts,
       new UntranslatedTextVo(this.run.symbol),
       new AggregationIntervalDomain(this.run.interval).label(),
       this.run.leverage === null ? null : new UntranslatedTextVo(`${this.run.leverage.toString()}x`),
@@ -76,7 +92,9 @@ export class BacktestRunDomain {
     if (this.status === 'cancelled') {
       return this.statusLabel
     }
+    // 參數掃描沒有單一一張成績單，這一句屬於一次普通回測。
     if (this.status !== 'succeeded'
+      || this.run.parameterSweep !== null
       || this.run.totalReturnRate === null
       || this.run.maximumDrawdown === null
       || this.run.tradeCount === null) {
@@ -118,6 +136,7 @@ export class BacktestRunDomain {
   toDetailDto(): BacktestRunDetailDto {
     return new BacktestRunDetailDto(
       this.toDto(),
-      this.run.result === null ? null : this.run.result.toDomain().toDto())
+      this.run.result === null ? null : this.run.result.toDomain().toDto(),
+      this.run.parameterSweepMatrix === null ? null : this.run.parameterSweepMatrix.toDomain().toDto())
   }
 }

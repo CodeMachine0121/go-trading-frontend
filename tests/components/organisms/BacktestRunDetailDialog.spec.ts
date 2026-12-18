@@ -14,6 +14,8 @@ import {
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import { buildBacktestRun, RUN_END, RUN_START } from '../../fixtures/backtest-run'
 import { buildTimeZone } from '../../fixtures/time-zone'
+import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
+import { MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS, movingAverageByStopLossMatrix } from '../../fixtures/parameter-sweep-matrix'
 
 // 繪圖函式庫是最外層的邊界：它需要真正的畫布，而這裡要驗的不是它畫得對不對。
 const chartLibrary = vi.hoisted(() => {
@@ -314,5 +316,29 @@ describe('BacktestRunDetailDialog 沒完成的那一筆', () => {
     const wrapper = mountDialog({ detail: detailOf({ id: 40, status: 'cancelled' }) })
 
     expect(wrapper.text()).toContain('回測 #40')
+  })
+})
+
+describe('BacktestRunDetailDialog 完成的參數掃描', () => {
+  const sweptRun = {
+    status: 'succeeded',
+    parameterSweep: new BacktestRunParameterSweep([MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS], 6),
+    parameterSweepMatrix: movingAverageByStopLossMatrix(),
+  }
+
+  it('畫熱度圖，不畫成績單，也不說沒有成績單', () => {
+    const wrapper = mountDialog({ detail: detailOf(sweptRun) })
+
+    expect(wrapper.find('[data-testid="parameter-sweep-heatmap"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="parameter-sweep-row"]')).toHaveLength(3)
+    expect(wrapper.find('[data-testid="backtest-run-detail-no-result"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="backtest-run-detail-outcome"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('參數掃描 · 均線週期 × 止損距離 · 6 格')
+  })
+
+  it('一般回測的明細沒有熱度圖', () => {
+    const wrapper = mountDialog({ detail: detailOf({ status: 'succeeded', result: completedBacktest() }) })
+
+    expect(wrapper.find('[data-testid="parameter-sweep-heatmap"]').exists()).toBe(false)
   })
 })

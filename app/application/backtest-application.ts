@@ -16,6 +16,11 @@ import type { ContractBacktestTermsDto } from '~/domain/models/dto/contract-back
 import type { ContractTradingModeOptionDto } from '~/domain/models/dto/contract-trading-mode-option-dto'
 import type { MarketDataKind } from '~/domain/models/vo/market-data-kind-vo'
 import type { FillTimingOptionDto } from '~/domain/models/dto/fill-timing-option-dto'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import type { ParameterSweepOverviewDto } from '~/domain/models/dto/parameter-sweep-overview-dto'
+import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
+import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 
 /** Application：回測的用例編排，全程只碰 DTO。 */
 export class BacktestApplication {
@@ -97,6 +102,24 @@ export class BacktestApplication {
 
   listBacktestRules(marketDataKind: MarketDataKind = 'kCandle'): BacktestRuleDto[] {
     return this.backtestService.listBacktestRules(marketDataKind)
+  }
+
+  listParameterSweepFieldOptions(
+    replaysOnContractAccount: boolean, scriptParameters: readonly ParameterSweepScriptParameterDto[],
+  ): ParameterSweepFieldOptionDto[] {
+    return this.backtestService.listParameterSweepFieldOptions(replaysOnContractAccount, scriptParameters)
+  }
+
+  keepOfferedParameterSweepAxes(
+    replaysOnContractAccount: boolean,
+    scriptParameters: readonly ParameterSweepScriptParameterDto[],
+    axes: readonly ParameterSweepAxisDto[],
+  ): ParameterSweepAxisDto[] {
+    return this.backtestService.keepOfferedParameterSweepAxes(replaysOnContractAccount, scriptParameters, axes)
+  }
+
+  describeParameterSweep(parameterSweepDto: ParameterSweepDto): ParameterSweepOverviewDto {
+    return this.backtestService.describeParameterSweep(parameterSweepDto)
   }
 
   listSignalReadings(): SignalReadingDto[] {

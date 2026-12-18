@@ -8,6 +8,11 @@ import AppIcon from '~/components/atoms/AppIcon.vue'
 import BacktestConditionFields from '~/components/molecules/BacktestConditionFields.vue'
 import BacktestRuleGuideDialog from '~/components/molecules/BacktestRuleGuideDialog.vue'
 import BacktestRunPanel from '~/components/organisms/BacktestRunPanel.vue'
+import ParameterSweepFields from '~/components/molecules/ParameterSweepFields.vue'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
+import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import type { BacktestApplication } from '~/application/backtest-application'
 import type { TradingSymbolApplication } from '~/application/trading-symbol-application'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
@@ -37,6 +42,7 @@ const {
   marketDataKind = 'kCandle',
   replaysOnContractAccount = false,
   active = true,
+  sweepableParameters = [],
 } = defineProps<{
   backtestApplication: BacktestApplication
   tradingSymbolApplication: TradingSymbolApplication
@@ -58,6 +64,8 @@ const {
   replaysOnContractAccount?: boolean
   /** 目前這個分頁是否可見；隱藏時暫停下方回測列表輪詢。 */
   active?: boolean
+  /** 這一份的信號來源各自宣告的參數，參數掃描可以拿來掃。 */
+  sweepableParameters?: readonly ParameterSweepScriptParameterDto[]
 }>()
 
 const symbol = ref('')
@@ -118,13 +126,26 @@ const fillTimingOptions = backtestApplication.listFillTimingOptions()
 const fillTiming = ref<string>(fillTimingOptions[0]?.value ?? 'close')
 const validationStartTime = ref('')
 
+// 參數掃描的軸。沒有軸就是只跑這一組條件——送出去的與沒有參數掃描以前一字不差。
+const parameterSweepAxes = ref<readonly ParameterSweepAxisDto[]>([])
+const parameterSweepOverview = computed(
+  () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
+const parameterSweepFieldOptions = computed(() => backtestApplication.listParameterSweepFieldOptions(
+  replaysOnContractAccount, sweepableParameters))
+// 交易策略改存後拿掉或改名了一個信號來源或參數，指著已經不在的東西的那一軸就一起拿掉：
+// 留著它只會是一個空白的選單，與一個交易服務一定會拒絕的請求。
+watch(parameterSweepFieldOptions, () => {
+  parameterSweepAxes.value = backtestApplication.keepOfferedParameterSweepAxes(
+    replaysOnContractAccount, sweepableParameters, parameterSweepAxes.value)
+})
+
 // 規則被改存過之後，上一次那次重演說的就是上一版了。
 watch(() => savedGeneration, () => backtestRun.clear())
 
 async function runBacktest() {
   if (replaysOnContractAccount) {
     await backtestRun.runContract(buildRequest, () => new ContractBacktestTermsDto(
-      new Decimal(leverage.value === '' ? 0 : leverage.value),
+      conditionNumber('leverage', leverage.value),
       tradingMode.value as ContractTradingMode,
     ))
 
@@ -146,17 +167,27 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
     // 留白是零，而零就是「沒有這個出場」。上面兩格留白讀成 `NaN`（一個錯誤），
     // 這兩格讀成零（一個意思）——因為沒填初始資金是一件事情沒講完，
     // 而沒填停損距離本來就是一個完整的回答。
-    new Decimal(stopLossPercentage.value === '' ? 0 : stopLossPercentage.value),
-    new Decimal(takeProfitPercentage.value === '' ? 0 : takeProfitPercentage.value),
+    conditionNumber('stopLossPercentage', stopLossPercentage.value),
+    conditionNumber('takeProfitPercentage', takeProfitPercentage.value),
     // 兩個費率與上面兩格同一條規則：留白讀成零，而零就是「這一側不收費」。
-    new Decimal(entryCostPercentage.value === '' ? 0 : entryCostPercentage.value),
-    new Decimal(exitCostPercentage.value === '' ? 0 : exitCostPercentage.value),
+    conditionNumber('entryCostPercentage', entryCostPercentage.value),
+    conditionNumber('exitCostPercentage', exitCostPercentage.value),
     // 滑點同一條規則：留白讀成零，而零就是「不計」。現貨與合約都送這一格。
-    new Decimal(slippagePercentage.value === '' ? 0 : slippagePercentage.value),
+    conditionNumber('slippagePercentage', slippagePercentage.value),
     fillTiming.value as FillTiming,
     // 留白就是不切分；填了就照使用者的時區讀成那一刻。
     validationStartTime.value === '' ? null : timeZone.parseMinuteInput(validationStartTime.value),
+    parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
   )
+}
+
+/**
+ * 一格回測條件送出去的數字。留白是零，而零就是「沒說」。
+ * 被掃的那一格也是零：它停用前留下的字不算數——每一格都照掃描軸的值跑，
+ * 使用者也改不動一格停用的輸入框，所以不能讓它擋下送出。
+ */
+function conditionNumber(field: ParameterSweepField, value: string): Decimal {
+  return parameterSweepOverview.value.sweptFields.includes(field) || value === '' ? new Decimal(0) : new Decimal(value)
 }
 </script>
 
@@ -233,7 +264,18 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
         :position-sizing-value-error="fieldMessage('positionSizingValue')"
         :exit-levels-error="fieldMessage('exitLevels')"
         :transaction-costs-error="fieldMessage('transactionCosts')"
-      />
+        :swept-fields="parameterSweepOverview.sweptFields"
+        :submits-parameter-sweep="parameterSweepAxes.length > 0"
+      >
+        <ParameterSweepFields
+          v-model="parameterSweepAxes"
+          :options="parameterSweepFieldOptions"
+          :overview="parameterSweepOverview"
+          :axis-errors="[fieldMessage('parameterSweepFirstAxis'), fieldMessage('parameterSweepSecondAxis')]"
+          :error="fieldMessage('parameterSweep')"
+          :disabled="backtestRun.running.value"
+        />
+      </BacktestConditionFields>
     </AppPanel>
 
     <!--

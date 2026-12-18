@@ -11,6 +11,7 @@ import type { PositionSizingModeOptionDto } from '~/domain/models/dto/position-s
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import type { ContractTradingModeOptionDto } from '~/domain/models/dto/contract-trading-mode-option-dto'
 import type { FillTimingOptionDto } from '~/domain/models/dto/fill-timing-option-dto'
+import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
 import { useI18n } from 'vue-i18n'
 
 // 分子：回測要問使用者的那幾件事。
@@ -38,6 +39,8 @@ const {
   fillTimingOptions = [],
   fillTimingError = null,
   validationStartTimeError = null,
+  sweptFields = [],
+  submitsParameterSweep = false,
 } = defineProps<{
   tradingSymbolApplication: TradingSymbolApplication
   timeZone: TimeZoneDto
@@ -85,6 +88,10 @@ const {
   fillTimingOptions?: readonly FillTimingOptionDto[]
   fillTimingError?: string | null
   validationStartTimeError?: string | null
+  /** 被參數掃描接手的那幾格：不給填，並說明值由掃描決定。 */
+  sweptFields?: readonly ParameterSweepField[]
+  /** 這一次送出的是參數掃描：送出鍵照實說。 */
+  submitsParameterSweep?: boolean
 }>()
 
 const symbol = defineModel<string>('symbol', { required: true })
@@ -130,6 +137,10 @@ const selectedPositionSizingMode = computed(
 
 const { t } = useI18n()
 const { localize } = useLocalizedText()
+
+function isSwept(field: ParameterSweepField): boolean {
+  return sweptFields.includes(field)
+}
 </script>
 
 <template>
@@ -288,13 +299,14 @@ const { localize } = useLocalizedText()
     <template v-if="replaysOnContractAccount">
       <FormField
         :label="t('backtest.conditionFields.leverage')"
-        :hint="t('backtest.conditionFields.leverageHint')"
+        :hint="isSwept('leverage') ? t('backtest.parameterSweep.swept') : t('backtest.conditionFields.leverageHint')"
         :error-message="leverageError"
       >
         <AppInput
           v-model="leverage"
           type="number"
           inputmode="decimal"
+          :disabled="isSwept('leverage')"
           :invalid="Boolean(leverageError)"
           data-testid="backtest-leverage-input"
         />
@@ -353,9 +365,17 @@ const { localize } = useLocalizedText()
             v-model="stopLossPercentage"
             type="number"
             inputmode="decimal"
+            :disabled="isSwept('stopLossPercentage')"
             :invalid="Boolean(exitLevelsError)"
             data-testid="backtest-stop-loss-percentage-input"
           />
+          <small
+            v-if="isSwept('stopLossPercentage')"
+            class="backtest-condition-fields__swept"
+            data-testid="backtest-stop-loss-percentage-swept"
+          >
+            {{ t('backtest.parameterSweep.swept') }}
+          </small>
         </label>
         <label class="backtest-condition-fields__paired-input">
           <span>{{ t('backtest.conditionFields.takeProfitPercentage') }}</span>
@@ -363,9 +383,17 @@ const { localize } = useLocalizedText()
             v-model="takeProfitPercentage"
             type="number"
             inputmode="decimal"
+            :disabled="isSwept('takeProfitPercentage')"
             :invalid="Boolean(exitLevelsError)"
             data-testid="backtest-take-profit-percentage-input"
           />
+          <small
+            v-if="isSwept('takeProfitPercentage')"
+            class="backtest-condition-fields__swept"
+            data-testid="backtest-take-profit-percentage-swept"
+          >
+            {{ t('backtest.parameterSweep.swept') }}
+          </small>
         </label>
       </div>
     </FormField>
@@ -389,9 +417,17 @@ const { localize } = useLocalizedText()
             v-model="entryCostPercentage"
             type="number"
             inputmode="decimal"
+            :disabled="isSwept('entryCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
             data-testid="backtest-entry-cost-percentage-input"
           />
+          <small
+            v-if="isSwept('entryCostPercentage')"
+            class="backtest-condition-fields__swept"
+            data-testid="backtest-entry-cost-percentage-swept"
+          >
+            {{ t('backtest.parameterSweep.swept') }}
+          </small>
         </label>
         <label class="backtest-condition-fields__paired-input">
           <span>{{ t('backtest.conditionFields.exitCostPercentage') }}</span>
@@ -399,9 +435,17 @@ const { localize } = useLocalizedText()
             v-model="exitCostPercentage"
             type="number"
             inputmode="decimal"
+            :disabled="isSwept('exitCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
             data-testid="backtest-exit-cost-percentage-input"
           />
+          <small
+            v-if="isSwept('exitCostPercentage')"
+            class="backtest-condition-fields__swept"
+            data-testid="backtest-exit-cost-percentage-swept"
+          >
+            {{ t('backtest.parameterSweep.swept') }}
+          </small>
         </label>
       </div>
     </FormField>
@@ -410,17 +454,23 @@ const { localize } = useLocalizedText()
     <FormField
       :label="t('backtest.conditionFields.slippage')"
       class="backtest-condition-fields__slippage"
-      :hint="t('backtest.conditionFields.slippageHint')"
+      :hint="isSwept('slippagePercentage') ? t('backtest.parameterSweep.swept') : t('backtest.conditionFields.slippageHint')"
       :error-message="slippageError"
     >
       <AppInput
         v-model="slippagePercentage"
         type="number"
         inputmode="decimal"
+        :disabled="isSwept('slippagePercentage')"
         :invalid="Boolean(slippageError)"
         data-testid="backtest-slippage-input"
       />
     </FormField>
+
+    <!-- 參數掃描的軸由使用端放進來，擺在送出鍵之前：它是「這一次要跑什麼」的最後一段。 -->
+    <div class="backtest-condition-fields__extension">
+      <slot />
+    </div>
 
     <AppButton
       type="submit"
@@ -428,7 +478,15 @@ const { localize } = useLocalizedText()
       :disabled="running || disabled"
       data-testid="run-backtest-button"
     >
-      {{ running ? t('backtest.conditionFields.running') : t('backtest.conditionFields.run') }}
+      <template v-if="running">
+        {{ t('backtest.conditionFields.running') }}
+      </template>
+      <template v-else-if="submitsParameterSweep">
+        {{ t('backtest.parameterSweep.run') }}
+      </template>
+      <template v-else>
+        {{ t('backtest.conditionFields.run') }}
+      </template>
     </AppButton>
   </div>
 </template>
@@ -495,6 +553,16 @@ const { localize } = useLocalizedText()
   // 按鈕與欄位同一列時要對齊到輸入框，而不是對齊到欄位標籤。
   &__action {
     align-self: end;
+  }
+
+  // 參數掃描的軸佔滿整列：每一軸自己就是一排輸入框。
+  &__extension {
+    grid-column: 1 / -1;
+  }
+
+  &__swept {
+    color: color('text-faint');
+    font-size: font-size('2xs');
   }
 }
 </style>
