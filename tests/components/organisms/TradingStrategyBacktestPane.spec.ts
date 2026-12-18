@@ -349,3 +349,38 @@ describe('TradingStrategyBacktestPane 這一次要不要模擬出場', () => {
       .get('[data-testid="field-error"]').text()).toContain('止盈距離不得為負')
   })
 })
+
+describe('TradingStrategyBacktestPane 這一次成交偏多少', () => {
+  it('滑點在這一邊也是同一格，填了就送出去', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('1')
+    await fillSymbolAndRun(wrapper)
+
+    const request = vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.toString()).toBe('1')
+  })
+
+  it('這一邊的滑點填錯也不送出，句子一字不差', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('-1')
+    await fillSymbolAndRun(wrapper)
+
+    expect(proxy.submitTradingStrategyBacktest).not.toHaveBeenCalled()
+    expect(wrapper.get('.backtest-condition-fields__slippage').get('[data-testid="field-error"]').text())
+      .toBe('滑點不得為負——負的滑點等於每一筆都成交得比市價好')
+  })
+
+  it('預設留白，留白就是不計', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await fillSymbolAndRun(wrapper)
+
+    const request = vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.isZero()).toBe(true)
+  })
+})

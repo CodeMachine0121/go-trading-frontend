@@ -28,12 +28,14 @@ function requestOf(
   // 留白就是不收費，也就是這一刀之前的每一次重演。
   entryCostPercentage = new Decimal(0),
   exitCostPercentage = new Decimal(0),
+  // 留白就是不計滑點，也就是這一刀之前的每一次重演。
+  slippagePercentage = new Decimal(0),
 ): BacktestRequestDomain {
   return new BacktestRequestDomain(new BacktestRequestDto(
     'BTCUSDT', '1h', START_TIME, END_TIME, SCRIPT_BODY, 'signal', parameters,
     new Decimal('10000'), 'percentage', new Decimal('50'),
     stopLossPercentage, takeProfitPercentage,
-    entryCostPercentage, exitCostPercentage))
+    entryCostPercentage, exitCostPercentage, slippagePercentage))
 }
 
 /** 一次成功的回測，wire 上的樣子。金額一律是字串——它們是精確小數。 */
@@ -257,6 +259,47 @@ describe('BacktestProxy', () => {
     expect(body).not.toHaveProperty('exitCostPercentage')
   })
 
+  it('填了的滑點以字串送出去，現貨重演也送', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(queuedRunWire())
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await new BacktestProxy(BASE_URL, signedInSessionStorage()).submitBacktest(
+      requestOf([], new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal('0.05')))
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE_URL}/backtests`)
+    expect(fetchMock.mock.calls[0]![1].body.slippagePercentage).toBe('0.05')
+  })
+
+  it('留白的滑點**根本不出現在請求裡**', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(queuedRunWire())
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await new BacktestProxy(BASE_URL, signedInSessionStorage()).submitBacktest(requestOf())
+
+    expect(fetchMock.mock.calls[0]![1].body).not.toHaveProperty('slippagePercentage')
+  })
+
+  it('重演一份交易策略時滑點也送出去', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(queuedRunWire())
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await new BacktestProxy(BASE_URL, signedInSessionStorage())
+      .submitTradingStrategyBacktest(tradingStrategyRequestOf(new Decimal('1')))
+
+    expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE_URL}/trading-strategies/7/backtests`)
+    expect(fetchMock.mock.calls[0]![1].body.slippagePercentage).toBe('1')
+  })
+
+  it('後端指名滑點時，說明落在滑點那一格旁邊', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(rejectionOf(
+      400, 'backtest validation failed: 滑點不得為負', { field: 'slippage' })))
+
+    const failure = await backtestFailure()
+
+    expect(failure).toBeInstanceOf(BacktestFieldError)
+    expect((failure as BacktestFieldError).field).toBe('slippage')
+  })
+
   it('讀回來的那一份說得出總共付了多少、每一筆付了多少', async () => {
     const wire = completedWire()
     wire.summary.totalTransactionCost = '210'
@@ -429,11 +472,12 @@ describe('BacktestProxy', () => {
 })
 
 function tradingStrategyRequestOf(
+  slippagePercentage = new Decimal(0),
 ): TradingStrategyBacktestRequestDomain {
   return new TradingStrategyBacktestRequestDomain(new TradingStrategyBacktestRequestDto(
     7, 'BTCUSDT', START_TIME, END_TIME,
     new Decimal('10000'), 'percentage', new Decimal('50'), new Decimal(0), new Decimal(0),
-    new Decimal(0), new Decimal(0)))
+    new Decimal(0), new Decimal(0), slippagePercentage))
 }
 
 async function tradingStrategyBacktestFailure(): Promise<unknown> {
@@ -568,7 +612,7 @@ describe('BacktestProxy 指名一支策略腳本', () => {
       'BTCUSDT', '1h', START_TIME, END_TIME, '', 'signal',
       [new StrategyScriptParameterDto('週期', 'lookbackCount', 20)],
       new Decimal('10000'), 'percentage', new Decimal('50'),
-      new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), 9))
+      new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), 9))
   }
 
   it('只送識別碼，不送算式也不送旋鈕宣告；這一次的值照送', async () => {

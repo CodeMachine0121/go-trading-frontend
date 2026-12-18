@@ -37,6 +37,8 @@ export class TradingStrategyBacktestRequestDto {
      */
     public readonly entryCostPercentage: Decimal,
     public readonly exitCostPercentage: Decimal,
+    /** 每一次成交往不利方向偏幾個百分點。**留白就是完全不計**；現貨與合約重演同一格。 */
+    public readonly slippagePercentage: Decimal,
     /** 信號在哪一個價格成交。沒動即收盤成交。 */
     public readonly fillTiming: FillTiming = 'close',
     /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */

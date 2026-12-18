@@ -58,6 +58,12 @@ export class BacktestRequestDto {
      */
     public readonly exitCostPercentage: Decimal,
     /**
+     * 這一次每一次成交往不利方向偏幾個百分點（買貴、賣便宜）。
+     *
+     * **留白就是完全不計**——每一次都成交在那個價位本身。現貨與合約重演同一格。
+     */
+    public readonly slippagePercentage: Decimal,
+    /**
      * 指名一支已經存在的策略腳本來回測，而不是自帶一段算式。
      *
      * 從市集加入的那些**沒有算式可以送**——指名是它們唯一回測得了的方式；

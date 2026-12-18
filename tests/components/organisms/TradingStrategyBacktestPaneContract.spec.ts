@@ -90,7 +90,7 @@ describe('TradingStrategyBacktestPane 重演一份合約交易策略', () => {
     const [requestDomain, termsDomain] = vi.mocked(proxy.submitContractTradingStrategyBacktest).mock.calls[0]!
     expect(requestDomain.tradingStrategyId).toBe(7)
     expect(termsDomain.leverage.toString()).toBe('3')
-    expect(termsDomain.slippagePercentage.toString()).toBe('0.05')
+    expect(requestDomain.slippagePercentage.toString()).toBe('0.05')
     expect(termsDomain.tradingMode).toBe('longShort')
   })
 

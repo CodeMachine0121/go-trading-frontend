@@ -27,7 +27,7 @@ function scriptRequest(symbol = 'BTCUSDT'): BacktestRequestDto {
   return new BacktestRequestDto(
     symbol, '1h', START_TIME, START_TIME, 'return indicator.Buy', 'signal', [],
     new Decimal(10000), 'allIn', new Decimal(0),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0))
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0))
 }
 
 describe('BacktestApplication 的合約重演', () => {
@@ -35,7 +35,7 @@ describe('BacktestApplication 的合約重演', () => {
     const proxy = buildProxy()
 
     await expect(applicationWith(proxy).submitContractBacktest(
-      scriptRequest(''), new ContractBacktestTermsDto(new Decimal(5), new Decimal(0), 'longShort')))
+      scriptRequest(''), new ContractBacktestTermsDto(new Decimal(5), 'longShort')))
       .rejects.toBeInstanceOf(BacktestFieldError)
     expect(proxy.submitContractBacktest).not.toHaveBeenCalled()
   })
