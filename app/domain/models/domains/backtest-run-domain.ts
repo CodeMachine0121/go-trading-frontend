@@ -92,7 +92,9 @@ export class BacktestRunDomain {
     if (this.status === 'cancelled') {
       return this.statusLabel
     }
+    // 參數掃描沒有單一一張成績單，這一句屬於一次普通回測。
     if (this.status !== 'succeeded'
+      || this.run.parameterSweep !== null
       || this.run.totalReturnRate === null
       || this.run.maximumDrawdown === null
       || this.run.tradeCount === null) {

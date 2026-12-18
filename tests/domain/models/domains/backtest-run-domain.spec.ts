@@ -112,8 +112,10 @@ describe('BacktestRunDomain 參數掃描', () => {
     expect(description.english.startsWith('Parameter sweep · 均線週期 × Stop-loss distance · 6 cells')).toBe(true)
   })
 
-  it('完成的參數掃描沒有報酬率、最大回撤、交易筆數那一句', () => {
-    const run = buildBacktestRun({ status: 'succeeded', parameterSweep: sweep }).toDomain().toDto()
+  it('完成的參數掃描沒有報酬率、最大回撤、交易筆數那一句，即使收到了數字', () => {
+    const run = buildBacktestRun({
+      status: 'succeeded', parameterSweep: sweep, totalReturnRate: 0.1, maximumDrawdown: 0.05, tradeCount: 4,
+    }).toDomain().toDto()
 
     expect(run.outcome).toBeNull()
   })
