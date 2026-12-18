@@ -31,7 +31,7 @@ Each example lists **only** the data that affects the behavior — nothing more.
 
 | # | Given (only relevant data) | When | Then |
 |---|---|---|---|
-| 1 (happy) | 期間 2025-01-01 到 2025-12-31；調參 180、驗證 30；掃描格 4 格 | 填好 | 顯示「6 個窗格、試算 24 次」 |
+| 1 (happy) | 期間 2025-01-01 到 2025-12-31；調參 180、驗證 30；每次掃描 4 格 | 填好 | 顯示「6 個窗格、試算 24 次」 |
 | 2 (exception) | 期間 200 天；調參 180、驗證 30 | 填好 | 標出「這段期間放不下任何一個窗格」，送出鍵不可按 |
 | 3 (exception) | 切出 25 個窗格 | 填好 | 標出「最多 24 個窗格」，送出鍵不可按 |
 
