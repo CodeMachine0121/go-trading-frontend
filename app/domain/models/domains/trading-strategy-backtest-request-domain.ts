@@ -5,6 +5,7 @@ import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-conditions-domain'
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
+import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
 
 /**
  * Domain Model：一次交易策略回測的請求，建構當下即驗證。
@@ -40,6 +41,8 @@ export class TradingStrategyBacktestRequestDomain {
   readonly fillTiming: FillTimingDomain
   /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
   readonly validationStartTime: Date | null
+  /** 一到兩個掃描軸；`null` 就是只跑這一組條件。 */
+  readonly parameterSweep: ParameterSweepDomain | null
 
   constructor(requestDto: TradingStrategyBacktestRequestDto) {
     if (requestDto.tradingStrategyId === 0) {
@@ -71,5 +74,9 @@ export class TradingStrategyBacktestRequestDomain {
     this.slippagePercentage = requestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(requestDto.fillTiming)
     this.validationStartTime = requestDto.validationStartTime
+    this.parameterSweep = requestDto.parameterSweep === null
+      ? null
+      : new ParameterSweepDomain(requestDto.parameterSweep)
+    this.parameterSweep?.validate()
   }
 }

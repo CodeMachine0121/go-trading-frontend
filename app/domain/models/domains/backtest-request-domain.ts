@@ -9,6 +9,7 @@ import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-conditions-domain'
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
+import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
 
 /**
  * 重演只吃「一個信號」的算式。
@@ -49,6 +50,8 @@ export class BacktestRequestDomain {
   readonly fillTiming: FillTimingDomain
   /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
   readonly validationStartTime: Date | null
+  /** 一到兩個掃描軸；`null` 就是只跑這一組條件。 */
+  readonly parameterSweep: ParameterSweepDomain | null
 
   constructor(backtestRequestDto: BacktestRequestDto) {
     const normalizedSymbol = backtestRequestDto.symbol.trim()
@@ -107,6 +110,10 @@ export class BacktestRequestDomain {
     this.slippagePercentage = backtestRequestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(backtestRequestDto.fillTiming)
     this.validationStartTime = backtestRequestDto.validationStartTime
+    this.parameterSweep = backtestRequestDto.parameterSweep === null
+      ? null
+      : new ParameterSweepDomain(backtestRequestDto.parameterSweep)
+    this.parameterSweep?.validate()
 
     // 旋鈕的規則由它們自己的模型把關，這裡只負責把拒絕說成這個表單聽得懂的話。
     // 它落在算式那一格：參數宣告與算式同屬工作區，而回測這一側沒有參數那一列可以標。

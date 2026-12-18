@@ -13,7 +13,9 @@ import { ExitDistanceDomain } from '~/domain/models/domains/exit-distance-domain
 import { TransactionCostRateDomain } from '~/domain/models/domains/transaction-cost-rate-domain'
 import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
+import type { BackendRequestBody } from '~/infrastructure/proxy/backend-api-proxy'
 import type { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
+import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
 import { BacktestTimeAllowanceSpentError } from '~/domain/errors/backtest-time-allowance-spent-error'
 import { BacktestRunOwnerLimitError } from '~/domain/errors/backtest-run-owner-limit-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
@@ -111,6 +113,33 @@ function replayTimingBody(
   return {
     ...(fillTiming.isDefault ? {} : { fillTiming: fillTiming.value }),
     ...(validationStartTime === null ? {} : { validationStartTime: validationStartTime.toISOString() }),
+  }
+}
+
+/**
+ * 參數掃描那一段。**沒有掃描時這個鍵根本不出現**——送出去的與沒有參數掃描以前一字不差。
+ *
+ * 每一軸只帶它的寫法用得到的那幾格；數字以字串送出，因為它們是精確小數。
+ * 信號來源只有交易策略的參數才有，重演一支腳本時不送。
+ */
+function parameterSweepBody(parameterSweep: ParameterSweepDomain | null): BackendRequestBody {
+  if (parameterSweep === null) {
+    return {}
+  }
+
+  return {
+    parameterSweep: {
+      axes: parameterSweep.axes.map(axis => ({
+        field: axis.field,
+        ...(axis.field === 'strategyScriptParameter'
+          ? { strategyScriptParameterName: axis.strategyScriptParameterName }
+          : {}),
+        ...(axis.signalSourceLabel === '' ? {} : { signalSourceLabel: axis.signalSourceLabel }),
+        ...(axis.mode === 'list'
+          ? { values: axis.values.map(value => value.toString()) }
+          : { from: String(axis.from), to: String(axis.to), step: String(axis.step) }),
+      })),
+    },
   }
 }
 
@@ -221,6 +250,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
         name: parameter.name,
         value: parameter.value,
       })),
+      ...parameterSweepBody(backtestRequestDomain.parameterSweep),
     }
   }
 
@@ -283,6 +313,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
         requestDomain.entryCostPercentage, requestDomain.exitCostPercentage),
       ...slippageBody(requestDomain.slippagePercentage),
       ...replayTimingBody(requestDomain.fillTiming, requestDomain.validationStartTime),
+      ...parameterSweepBody(requestDomain.parameterSweep),
       // 借錢與交易模式不在這一份裡：現貨重演不收它們，
       // 合約重演的那兩格由 contractTermsBody 另外補上。
     }
