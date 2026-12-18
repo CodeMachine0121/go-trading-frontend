@@ -68,6 +68,7 @@ be covered by CODEOWNERS (or the platform's equivalent).
 - `app/infrastructure/proxy/backend-request-hooks.ts`
 - `app/plugins/dependencies.ts`
 - `nuxt.config.ts`
+- `nginx.conf`
 - `.env.example`
 - `.github/workflows/**`
 - `Dockerfile`
