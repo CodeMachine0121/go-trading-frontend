@@ -5,6 +5,8 @@ import type { IBacktestRunProxy } from '~/domain/interface/i-backtest-run-proxy'
 import { BacktestRun } from '~/domain/models/entities/backtest-run'
 import { BacktestRunPage } from '~/domain/models/entities/backtest-run-page'
 import type { Backtest } from '~/domain/models/entities/backtest'
+import type { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
+import type { ParameterSweepMatrix } from '~/domain/models/entities/parameter-sweep-matrix'
 
 export const RUN_SUBMITTED_AT = new Date('2026-10-10T02:00:00Z')
 export const RUN_START = new Date('2026-08-06T00:00:00Z')
@@ -32,6 +34,8 @@ export function buildBacktestRun(overrides: Partial<{
   tradeCount: number | null
   failureReason: string
   result: Backtest | null
+  parameterSweep: BacktestRunParameterSweep | null
+  parameterSweepMatrix: ParameterSweepMatrix | null
 }> = {}): BacktestRun {
   return new BacktestRun(
     overrides.id ?? 40,
@@ -54,6 +58,8 @@ export function buildBacktestRun(overrides: Partial<{
     overrides.tradeCount === undefined ? null : overrides.tradeCount,
     overrides.failureReason ?? '',
     overrides.result ?? null,
+    overrides.parameterSweep ?? null,
+    overrides.parameterSweepMatrix ?? null,
   )
 }
 

@@ -1,8 +1,14 @@
 import type Decimal from 'decimal.js'
 import type { Backtest } from '~/domain/models/entities/backtest'
+import type { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
+import type { ParameterSweepMatrix } from '~/domain/models/entities/parameter-sweep-matrix'
 import { BacktestRunDomain } from '~/domain/models/domains/backtest-run-domain'
 
-/** Entity：後端記下的一筆回測輪次，原樣。完成的那一筆在查看明細時才帶著成績單。 */
+/**
+ * Entity：後端記下的一筆回測輪次，原樣。完成的那一筆在查看明細時才帶著成績單。
+ *
+ * 參數掃描的那一筆另帶它掃了什麼（列表上就有）；完成時點開帶的是矩陣，不是一張成績單。
+ */
 export class BacktestRun {
   constructor(
     public readonly id: number,
@@ -25,6 +31,10 @@ export class BacktestRun {
     public readonly tradeCount: number | null,
     public readonly failureReason: string,
     public readonly result: Backtest | null = null,
+    /** 一般回測是 `null`。 */
+    public readonly parameterSweep: BacktestRunParameterSweep | null = null,
+    /** 完成的參數掃描點開時才有。 */
+    public readonly parameterSweepMatrix: ParameterSweepMatrix | null = null,
   ) {}
 
   toDomain(): BacktestRunDomain {

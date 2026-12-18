@@ -137,3 +137,105 @@ describe('BacktestRunProxy 取消', () => {
     expect(failure).toBeInstanceOf(BackendRequestRejectedError)
   })
 })
+
+describe('BacktestRunProxy 參數掃描', () => {
+  const sweepWire = {
+    axes: [
+      { label: '趨勢／均線週期', field: 'strategyScriptParameter', strategyScriptParameterName: '均線週期', signalSourceLabel: '趨勢', values: ['10', '20', '30'] },
+      { label: '回測止損距離', field: 'stopLossPercentage', strategyScriptParameterName: '', signalSourceLabel: '', values: ['1', '2'] },
+    ],
+    cellCount: 6,
+  }
+
+  it('列表上的那一筆帶著它掃了哪幾軸、共幾格', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      runs: [queuedRunWire({ parameterSweep: sweepWire })], totalCount: 1,
+    }))
+
+    const page = await proxyUnderTest().listRuns(
+      new BacktestRunListQueryDomain(new BacktestRunListQueryDto()), false)
+
+    const sweep = page.runs[0]!.parameterSweep!
+    expect(sweep.cellCount).toBe(6)
+    expect(sweep.axes.map(axis => [axis.field, axis.strategyScriptParameterName, axis.signalSourceLabel, axis.values])).toEqual([
+      ['strategyScriptParameter', '均線週期', '趨勢', ['10', '20', '30']],
+      ['stopLossPercentage', '', '', ['1', '2']],
+    ])
+  })
+
+  it('一般回測不帶這個鍵，讀成 null', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ runs: [queuedRunWire()], totalCount: 1 }))
+
+    const page = await proxyUnderTest().listRuns(
+      new BacktestRunListQueryDomain(new BacktestRunListQueryDto()), false)
+
+    expect(page.runs[0]!.parameterSweep).toBeNull()
+  })
+
+  it('點開完成的參數掃描：result 是矩陣，不是一張成績單；成績單只留純量欄位', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      ...queuedRunWire({ kind: 'contractScript', status: 'succeeded', parameterSweep: sweepWire }),
+      result: {
+        axes: sweepWire.axes,
+        cells: [
+          {
+            values: ['10', '1'],
+            summary: { totalReturnRate: 0.1, finalEquity: '11000', winRate: null, maintenanceMarginBasis: { tier: 1 }, flagged: true },
+            inSampleSummary: null,
+            validationSummary: null,
+            failureReason: '',
+          },
+          { values: ['10', '2'], summary: null, inSampleSummary: null, validationSummary: null, failureReason: '保證金不足' },
+        ],
+      },
+    }))
+
+    const run = await proxyUnderTest().getRun(40)
+
+    expect(run.result).toBeNull()
+    const matrix = run.parameterSweepMatrix!
+    expect(matrix.axes.map(axis => axis.field)).toEqual(['strategyScriptParameter', 'stopLossPercentage'])
+    expect(matrix.cells[0]!.summary).toEqual({ totalReturnRate: 0.1, finalEquity: '11000', winRate: null })
+    expect(matrix.cells[0]!.values).toEqual(['10', '1'])
+    expect(matrix.cells[1]!.summary).toBeNull()
+    expect(matrix.cells[1]!.failureReason).toBe('保證金不足')
+  })
+
+  it('有驗證起點的格子帶著調參段與驗證段的成績單', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      ...queuedRunWire({ status: 'succeeded', parameterSweep: sweepWire }),
+      result: {
+        axes: [sweepWire.axes[1]],
+        cells: [{
+          values: ['1'],
+          summary: { totalReturnRate: 0.1 },
+          inSampleSummary: { totalReturnRate: 0.2 },
+          validationSummary: { totalReturnRate: -0.1 },
+          failureReason: '',
+        }],
+      },
+    }))
+
+    const cell = (await proxyUnderTest().getRun(40)).parameterSweepMatrix!.cells[0]!
+
+    expect(cell.inSampleSummary).toEqual({ totalReturnRate: 0.2 })
+    expect(cell.validationSummary).toEqual({ totalReturnRate: -0.1 })
+  })
+
+  it('一般回測的明細照舊：一張成績單，沒有矩陣', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      ...queuedRunWire({ status: 'succeeded' }),
+      result: {
+        symbol: 'BTCUSDT', interval: '1h', startTime: '2026-08-06T00:00:00Z', endTime: '2026-09-04T23:00:00Z',
+        usedCandleCount: 2,
+        summary: { initialCapital: '10000', finalEquity: '12500', totalReturnRate: 0.25, maximumDrawdown: 0.1, winRate: 0.75, positionOpenCount: 4 },
+        closedTrades: [], equityCurve: [],
+      },
+    }))
+
+    const run = await proxyUnderTest().getRun(40)
+
+    expect(run.result).not.toBeNull()
+    expect(run.parameterSweepMatrix).toBeNull()
+  })
+})

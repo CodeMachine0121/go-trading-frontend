@@ -1,6 +1,8 @@
 import Decimal from 'decimal.js'
 import { describe, expect, it } from 'vitest'
 import { buildBacktestRun } from '../../../fixtures/backtest-run'
+import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
+import { MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS, movingAverageByStopLossMatrix } from '../../../fixtures/parameter-sweep-matrix'
 
 describe('BacktestRunDomain 狀態', () => {
   it.each([
@@ -97,5 +99,39 @@ describe('BacktestRunDomain 結束之後那一句', () => {
 describe('BacktestRunDomain 明細', () => {
   it('沒有成績單時 result 是 null', () => {
     expect(buildBacktestRun({ status: 'failed' }).toDomain().toDetailDto().result).toBeNull()
+  })
+})
+
+describe('BacktestRunDomain 參數掃描', () => {
+  const sweep = new BacktestRunParameterSweep([MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS], 6)
+
+  it('列表上那一筆寫「參數掃描 · 均線週期 × 止損距離 · 6 格」，接著標的與刻度', () => {
+    const description = buildBacktestRun({ parameterSweep: sweep }).toDomain().toDto().description
+
+    expect(description.traditionalChinese).toBe('參數掃描 · 均線週期 × 止損距離 · 6 格 · BTCUSDT · 一小時')
+    expect(description.english.startsWith('Parameter sweep · 均線週期 × Stop-loss distance · 6 cells')).toBe(true)
+  })
+
+  it('完成的參數掃描沒有報酬率、最大回撤、交易筆數那一句', () => {
+    const run = buildBacktestRun({ status: 'succeeded', parameterSweep: sweep }).toDomain().toDto()
+
+    expect(run.outcome).toBeNull()
+  })
+
+  it('一般回測的那一句照舊', () => {
+    expect(buildBacktestRun().toDomain().toDto().description.traditionalChinese).toBe('BTCUSDT · 一小時')
+  })
+
+  it('點開完成的參數掃描：帶著矩陣，沒有單一成績單', () => {
+    const detail = buildBacktestRun({
+      status: 'succeeded', parameterSweep: sweep, parameterSweepMatrix: movingAverageByStopLossMatrix(),
+    }).toDomain().toDetailDto()
+
+    expect(detail.result).toBeNull()
+    expect(detail.parameterSweep?.segments.map(segment => segment.segment)).toEqual(['whole'])
+  })
+
+  it('一般回測的明細沒有矩陣', () => {
+    expect(buildBacktestRun({ status: 'succeeded' }).toDomain().toDetailDto().parameterSweep).toBeNull()
   })
 })
