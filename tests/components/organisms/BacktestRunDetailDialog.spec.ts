@@ -1,9 +1,11 @@
 import Decimal from 'decimal.js'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import BacktestRunDetailDialog from '~/components/organisms/BacktestRunDetailDialog.vue'
 import {
   Backtest,
+  BacktestBuyAndHoldBenchmark,
   BacktestRiskAdjustedReturn,
   BacktestTradeStatistics,
   ClosedTrade,
@@ -45,6 +47,7 @@ function completedBacktest(overrides: Partial<{
   contractFigures: ContractBacktestFigures | null
   split: { inSample: Backtest, validation: Backtest } | null
   riskAdjustedReturn: BacktestRiskAdjustedReturn
+  buyAndHoldBenchmark: BacktestBuyAndHoldBenchmark | null
 }> = {}): Backtest {
   const closedTrades = overrides.closedTrades ?? [new ClosedTrade(
     'long', RUN_START, new Decimal('100'), RUN_END, new Decimal('110'),
@@ -65,7 +68,8 @@ function completedBacktest(overrides: Partial<{
     overrides.split ? new Date('2026-08-21T00:00:00Z') : null,
     overrides.split?.inSample ?? null,
     overrides.split?.validation ?? null,
-    overrides.riskAdjustedReturn)
+    overrides.riskAdjustedReturn,
+    overrides.buyAndHoldBenchmark ?? null)
 }
 
 function detailOf(run: Parameters<typeof buildBacktestRun>[0]) {
@@ -340,5 +344,113 @@ describe('BacktestRunDetailDialog 完成的參數掃描', () => {
     const wrapper = mountDialog({ detail: detailOf({ status: 'succeeded', result: completedBacktest() }) })
 
     expect(wrapper.find('[data-testid="parameter-sweep-heatmap"]').exists()).toBe(false)
+  })
+})
+
+describe('BacktestRunDetailDialog 買進持有對照', () => {
+  const benchmarked = (excessReturn: number, extra: Parameters<typeof completedBacktest>[0] = {}) => completedBacktest({
+    totalReturnRate: 0.2 + excessReturn,
+    buyAndHoldBenchmark: new BacktestBuyAndHoldBenchmark(0.2, 0.2, excessReturn),
+    ...extra,
+  })
+  // 這裡要看的是成績單，不是圖。
+  const mountWithoutChart = (props: Parameters<typeof mountDialog>[0]) => mountDialog(props, { BacktestEquityCurveChart: true })
+  const toneOf = (wrapper: ReturnType<typeof mountDialog>, testId: string) => wrapper
+    .get(`[data-testid="${testId}"]`).classes().filter(name => name.startsWith('backtest-summary-card__value--'))
+
+  it.each([
+    ['策略輸給買進持有', -0.05, '-5.00 個百分點', ['backtest-summary-card__value--negative']],
+    ['策略贏過買進持有', 0.22, '+22.00 個百分點', ['backtest-summary-card__value--positive']],
+    ['平手', 0, '0.00 個百分點', ['backtest-summary-card__value--neutral']],
+  ])('%s：超額報酬寫成百分點並照正負上色', (_, excessReturn, expectedText, expectedTone) => {
+    const wrapper = mountWithoutChart({ detail: detailOf({ status: 'succeeded', result: benchmarked(excessReturn) }) })
+
+    expect(wrapper.get('[data-testid="summary-excess-return"]').text()).toBe(expectedText)
+    expect(toneOf(wrapper, 'summary-excess-return')).toEqual(expectedTone)
+  })
+
+  it('買進持有報酬率與最大回撤與總報酬率、最大回撤同一種寫法，不上色', () => {
+    const wrapper = mountWithoutChart({ detail: detailOf({ status: 'succeeded', result: benchmarked(-0.05) }) })
+
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-total-return-rate"]').text()).toBe('+20.00%')
+    expect(toneOf(wrapper, 'summary-buy-and-hold-total-return-rate')).toEqual([])
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-maximum-drawdown"]').text()).toBe('20.00%')
+    expect(toneOf(wrapper, 'summary-buy-and-hold-maximum-drawdown')).toEqual([])
+  })
+
+  it('三格旁邊寫著對照線怎麼來', () => {
+    const wrapper = mountWithoutChart({ detail: detailOf({ status: 'succeeded', result: benchmarked(-0.05) }) })
+
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-note"]').text())
+      .toBe('同期第一個成交時刻全押買進、抱到最後；付同樣的進場成本與滑點；合約以一倍做多、不計資金費率')
+  })
+
+  it('三段的成績單各自寫出自己的對照', () => {
+    const wrapper = mountWithoutChart({
+      detail: detailOf({
+        status: 'succeeded',
+        result: benchmarked(-0.05, {
+          split: {
+            inSample: completedBacktest({ buyAndHoldBenchmark: new BacktestBuyAndHoldBenchmark(0.1, 0, 0.15) }),
+            validation: completedBacktest({ buyAndHoldBenchmark: new BacktestBuyAndHoldBenchmark(-0.25, 0.25, 0.5) }),
+          },
+        }),
+      }),
+    })
+
+    const figureIn = (kind: string, testId: string) => wrapper
+      .get(`section[data-testid="backtest-result-section-${kind}"] [data-testid="${testId}"]`).text()
+    expect(figureIn('whole', 'summary-buy-and-hold-total-return-rate')).toBe('+20.00%')
+    expect(figureIn('inSample', 'summary-buy-and-hold-total-return-rate')).toBe('+10.00%')
+    expect(figureIn('validation', 'summary-buy-and-hold-total-return-rate')).toBe('-25.00%')
+    expect(figureIn('validation', 'summary-buy-and-hold-maximum-drawdown')).toBe('25.00%')
+    expect(figureIn('validation', 'summary-excess-return')).toBe('+50.00 個百分點')
+  })
+
+  it.each([
+    ['現貨策略腳本', 'spotScript', null],
+    ['交易策略', 'spotTradingStrategy', null],
+    ['合約策略腳本', 'contractScript', new ContractBacktestFigures(
+      'longShort', new Decimal(1), 0, new Decimal(0), 1, 1, 0, null, 0, 'smallestTier', null)],
+  ])('%s的成績單也寫出三格', (_, kind, contractFigures) => {
+    const wrapper = mountWithoutChart({
+      detail: detailOf({
+        kind,
+        status: 'succeeded',
+        leverage: contractFigures === null ? null : new Decimal(1),
+        tradingMode: contractFigures === null ? null : 'longShort',
+        result: benchmarked(-0.05, { contractFigures }),
+      }),
+    })
+
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-total-return-rate"]').text()).toBe('+20.00%')
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-maximum-drawdown"]').text()).toBe('20.00%')
+    expect(wrapper.get('[data-testid="summary-excess-return"]').text()).toBe('-5.00 個百分點')
+  })
+
+  it('這一刀之前完成的回測：三格與說明都不出現，其他數字照舊', () => {
+    const wrapper = mountWithoutChart({ detail: detailOf({ status: 'succeeded', result: completedBacktest() }) })
+
+    for (const testId of [
+      'summary-buy-and-hold-total-return-rate', 'summary-buy-and-hold-maximum-drawdown',
+      'summary-excess-return', 'summary-buy-and-hold-note',
+    ]) {
+      expect(wrapper.find(`[data-testid="${testId}"]`).exists()).toBe(false)
+    }
+    expect(wrapper.get('[data-testid="summary-total-return-rate"]').text()).toBe('+25.00%')
+    expect(wrapper.get('[data-testid="summary-maximum-drawdown"]').text()).toBe('10.00%')
+  })
+
+  it('切成英文時標籤、說明與百分點都換成英文', async () => {
+    const wrapper = mountWithoutChart({ detail: detailOf({ status: 'succeeded', result: benchmarked(-0.05) }) })
+
+    wrapper.vm.$i18n.locale = 'en'
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Buy & hold return')
+    expect(wrapper.text()).toContain('Buy & hold max drawdown')
+    expect(wrapper.text()).toContain('Excess return')
+    expect(wrapper.get('[data-testid="summary-excess-return"]').text()).toBe('-5.00 pp')
+    expect(wrapper.get('[data-testid="summary-buy-and-hold-note"]').text()).toContain('held to the end')
   })
 })
