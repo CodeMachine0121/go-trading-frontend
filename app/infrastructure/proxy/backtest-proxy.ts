@@ -16,6 +16,7 @@ import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
 import type { BackendRequestBody } from '~/infrastructure/proxy/backend-api-proxy'
 import type { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import type { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 import { BacktestTimeAllowanceSpentError } from '~/domain/errors/backtest-time-allowance-spent-error'
 import { BacktestRunOwnerLimitError } from '~/domain/errors/backtest-run-owner-limit-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
@@ -143,6 +144,26 @@ function parameterSweepBody(parameterSweep: ParameterSweepDomain | null): Backen
   }
 }
 
+/**
+ * 滾動驗證那一段。**沒有滾動驗證時這個鍵根本不出現**——與參數掃描同一條規則。
+ *
+ * 兩段長度以數字送出（它們是整數天，不是精確小數）。驗證起點不在這裡：
+ * 滾動驗證開著時請求模型已經把它拿掉了，交易服務也不收兩者一起。
+ */
+function walkForwardValidationBody(walkForwardValidation: WalkForwardValidationDomain | null): BackendRequestBody {
+  if (walkForwardValidation === null) {
+    return {}
+  }
+
+  return {
+    walkForwardValidation: {
+      tuningStretchDays: walkForwardValidation.tuningStretchDays,
+      validationStretchDays: walkForwardValidation.validationStretchDays,
+      selectionMetric: walkForwardValidation.selectionMetric,
+    },
+  }
+}
+
 /** 重演一份交易策略掛在那一份底下，因為那是對它做的事。 */
 const TRADING_STRATEGIES_ENDPOINT = '/trading-strategies'
 
@@ -251,6 +272,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
         value: parameter.value,
       })),
       ...parameterSweepBody(backtestRequestDomain.parameterSweep),
+      ...walkForwardValidationBody(backtestRequestDomain.walkForwardValidation),
     }
   }
 
@@ -314,6 +336,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
       ...slippageBody(requestDomain.slippagePercentage),
       ...replayTimingBody(requestDomain.fillTiming, requestDomain.validationStartTime),
       ...parameterSweepBody(requestDomain.parameterSweep),
+      ...walkForwardValidationBody(requestDomain.walkForwardValidation),
       // 借錢與交易模式不在這一份裡：現貨重演不收它們，
       // 合約重演的那兩格由 contractTermsBody 另外補上。
     }

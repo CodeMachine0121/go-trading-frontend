@@ -164,6 +164,19 @@ export const backtestTraditionalChineseMessages = {
     },
     failed: '失敗',
   },
+  walkForwardValidation: {
+    toggle: '滾動驗證',
+    hint: '把期間切成前後相接的窗格：每格在調參段上掃描、挑最好的一組，再拿去跑緊接在後的驗證段。驗證起點由窗格自己切。',
+    tuningStretchDays: '調參段天數',
+    validationStretchDays: '驗證段天數',
+    selectionMetric: '選優指標',
+    metrics: {
+      totalReturnRate: '總報酬率',
+      maximumDrawdown: '最大回撤',
+      winRate: '勝率',
+    },
+    run: '送出滾動驗證',
+  },
   strategyScriptBacktestPane: {
     placeholder: '按「執行回測」：送出後會在背後計算，可在下方列表或回測紀錄頁查看。',
     parameterNotDeclared: '參數的問題（要改的是參數那一列的名字，或算式裡取用它的那一行）：{message}',

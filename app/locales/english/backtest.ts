@@ -166,6 +166,19 @@ export const backtestEnglishMessages: typeof backtestTraditionalChineseMessages 
     },
     failed: 'Failed',
   },
+  walkForwardValidation: {
+    toggle: 'Walk-forward validation',
+    hint: 'Cuts the period into back-to-back windows: each window sweeps its tuning stretch, picks the best set and runs it on the validation stretch right after. The windows set their own validation start.',
+    tuningStretchDays: 'Tuning stretch (days)',
+    validationStretchDays: 'Validation stretch (days)',
+    selectionMetric: 'Selection metric',
+    metrics: {
+      totalReturnRate: 'Total return',
+      maximumDrawdown: 'Max drawdown',
+      winRate: 'Win rate',
+    },
+    run: 'Submit walk-forward validation',
+  },
   strategyScriptBacktestPane: {
     placeholder: 'Press "Run backtest": it is computed in the background, and you can view it in the list below or on the backtest runs page.',
     parameterNotDeclared: 'Parameter problem (fix the name in the parameter row, or the line in the script that reads it): {message}',

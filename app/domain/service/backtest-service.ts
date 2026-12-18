@@ -40,6 +40,9 @@ import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter
 import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
 import { ParameterSweepFieldOptionsDomain } from '~/domain/models/domains/parameter-sweep-field-options-domain'
+import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
+import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-forward-validation-overview-dto'
+import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * 沒特別填時一開始有多少錢。
@@ -213,6 +216,21 @@ export class BacktestService {
   /** 填軸時的即時說明：共幾格、還能不能加一軸、哪幾格條件改由掃描決定。 */
   describeParameterSweep(parameterSweepDto: ParameterSweepDto): ParameterSweepOverviewDto {
     return new ParameterSweepDomain(parameterSweepDto).toOverviewDto()
+  }
+
+  /**
+   * 填滾動驗證時的即時說明：會切出幾個窗格、試算幾次，或為什麼不給送出。
+   * 每次掃描的格數由參數掃描那一塊說；還說不出來就只說窗格數。
+   */
+  describeWalkForwardValidation(
+    walkForwardValidationDto: WalkForwardValidationDto,
+    startTime: Date,
+    endTime: Date,
+    sweepCellCount: number | null,
+    now: Date,
+  ): WalkForwardValidationOverviewDto {
+    return new WalkForwardValidationDomain(
+      walkForwardValidationDto, startTime, endTime, sweepCellCount, now).toOverviewDto()
   }
 
   /** 信號種類的算式能回傳什麼——三個值，排成一張對照表。 */

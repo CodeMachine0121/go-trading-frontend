@@ -21,6 +21,8 @@ import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
 import type { ParameterSweepOverviewDto } from '~/domain/models/dto/parameter-sweep-overview-dto'
 import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
 import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
+import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
+import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-forward-validation-overview-dto'
 
 /** Application：回測的用例編排，全程只碰 DTO。 */
 export class BacktestApplication {
@@ -120,6 +122,17 @@ export class BacktestApplication {
 
   describeParameterSweep(parameterSweepDto: ParameterSweepDto): ParameterSweepOverviewDto {
     return this.backtestService.describeParameterSweep(parameterSweepDto)
+  }
+
+  describeWalkForwardValidation(
+    walkForwardValidationDto: WalkForwardValidationDto,
+    startTime: Date,
+    endTime: Date,
+    sweepCellCount: number | null,
+    now: Date,
+  ): WalkForwardValidationOverviewDto {
+    return this.backtestService.describeWalkForwardValidation(
+      walkForwardValidationDto, startTime, endTime, sweepCellCount, now)
   }
 
   listSignalReadings(): SignalReadingDto[] {
