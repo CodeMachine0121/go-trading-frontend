@@ -4,6 +4,8 @@ import type { Backtest } from '~/domain/models/entities/backtest'
 import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
 import { ParameterSweepAxis } from '~/domain/models/entities/parameter-sweep-axis'
 import { ParameterSweepCell, ParameterSweepMatrix } from '~/domain/models/entities/parameter-sweep-matrix'
+import { BacktestRunWalkForwardValidation } from '~/domain/models/entities/backtest-run-walk-forward-validation'
+import { WalkForwardValidationResult, WalkForwardValidationWindow } from '~/domain/models/entities/walk-forward-validation-result'
 import type { BacktestWire, ContractBacktestWire } from '~/infrastructure/proxy/backtest-result-wire'
 import { toBacktest, toContractBacktest } from '~/infrastructure/proxy/backtest-result-wire'
 
@@ -39,6 +41,32 @@ type ParameterSweepMatrixWire = {
   cells: ParameterSweepCellWire[]
 }
 
+/**
+ * 滾動驗證的一個窗格在線上的樣子。兩段的終點是那一天的最後一刻（奈秒），讀成 `Date` 時截到毫秒——
+ * 畫面只寫到日。
+ */
+type WalkForwardValidationWindowWire = {
+  tuningStartTime: string
+  tuningEndTime: string
+  validationStartTime: string
+  validationEndTime: string
+  chosenValues: string[] | null
+  tuningSelectionFigure: number | null
+  tuningSummary: ParameterSweepCellSummaryWire | null
+  validationSummary: ParameterSweepCellSummaryWire | null
+  noSelectableValues: boolean
+  failureReason: string
+}
+
+/** 完成的滾動驗證點開時的 `result`：每窗格一列與兩個總結數字。認它的是 `windows` 這個陣列。 */
+type WalkForwardValidationResultWire = {
+  selectionMetric: string
+  axes: ParameterSweepAxisWire[]
+  windows: WalkForwardValidationWindowWire[]
+  combinedValidationReturnRate: number | null
+  walkForwardEfficiency: number | null
+}
+
 /** 後端記下的一筆輪次在線上的樣子。金額與槓桿是字串——它們是精確小數。 */
 export type BacktestRunWire = {
   id: number
@@ -65,11 +93,20 @@ export type BacktestRunWire = {
     axes: ParameterSweepAxisWire[]
     cellCount: number
   } | null
+  /** 只有滾動驗證帶這個鍵（其他輪次根本不帶，寫成 null 也一樣讀）；它同時也帶 `parameterSweep`。 */
+  walkForwardValidation?: {
+    tuningStretchDays: number
+    validationStretchDays: number
+    selectionMetric: string
+    windowCount: number
+    walkForwardEfficiency: number | null
+    combinedValidationReturnRate: number | null
+  } | null
 }
 
 /** 點開一筆時多帶的成績單（參數掃描是矩陣）；沒完成是 `null`。 */
 export type BacktestRunDetailWire = BacktestRunWire & {
-  result: BacktestWire | ContractBacktestWire | ParameterSweepMatrixWire | null
+  result: BacktestWire | ContractBacktestWire | ParameterSweepMatrixWire | WalkForwardValidationResultWire | null
 }
 
 function toParameterSweepAxis(wire: ParameterSweepAxisWire): ParameterSweepAxis {
@@ -102,10 +139,34 @@ function toParameterSweepMatrix(wire: ParameterSweepMatrixWire): ParameterSweepM
   )
 }
 
+function toWalkForwardValidationResult(wire: WalkForwardValidationResultWire): WalkForwardValidationResult {
+  return new WalkForwardValidationResult(
+    wire.selectionMetric,
+    wire.axes.map(toParameterSweepAxis),
+    wire.windows.map(window => new WalkForwardValidationWindow(
+      new Date(window.tuningStartTime),
+      new Date(window.tuningEndTime),
+      new Date(window.validationStartTime),
+      new Date(window.validationEndTime),
+      window.chosenValues ?? [],
+      window.tuningSelectionFigure,
+      toParameterSweepCellSummary(window.tuningSummary),
+      toParameterSweepCellSummary(window.validationSummary),
+      window.noSelectableValues,
+      window.failureReason,
+    )),
+    wire.combinedValidationReturnRate,
+    wire.walkForwardEfficiency,
+  )
+}
+
 const CONTRACT_KINDS = ['contractScript', 'contractTradingStrategy']
 
 export function toBacktestRun(
-  wire: BacktestRunWire, result: Backtest | null = null, parameterSweepMatrix: ParameterSweepMatrix | null = null,
+  wire: BacktestRunWire,
+  result: Backtest | null = null,
+  parameterSweepMatrix: ParameterSweepMatrix | null = null,
+  walkForwardValidationResult: WalkForwardValidationResult | null = null,
 ): BacktestRun {
   return new BacktestRun(
     wire.id,
@@ -133,6 +194,16 @@ export function toBacktestRun(
       : new BacktestRunParameterSweep(
           wire.parameterSweep.axes.map(toParameterSweepAxis), wire.parameterSweep.cellCount),
     parameterSweepMatrix,
+    wire.walkForwardValidation === undefined || wire.walkForwardValidation === null
+      ? null
+      : new BacktestRunWalkForwardValidation(
+          wire.walkForwardValidation.tuningStretchDays,
+          wire.walkForwardValidation.validationStretchDays,
+          wire.walkForwardValidation.selectionMetric,
+          wire.walkForwardValidation.windowCount,
+          wire.walkForwardValidation.walkForwardEfficiency,
+          wire.walkForwardValidation.combinedValidationReturnRate),
+    walkForwardValidationResult,
   )
 }
 
@@ -140,6 +211,11 @@ export function toBacktestRun(
 export function toBacktestRunDetail(wire: BacktestRunDetailWire): BacktestRun {
   if (wire.result === null) {
     return toBacktestRun(wire)
+  }
+  // 滾動驗證的結果是每窗格一列：認的是 `windows` 這個陣列，而且先於矩陣——
+  // 滾動驗證的輪次同時也是一次參數掃描。
+  if ('windows' in wire.result && Array.isArray(wire.result.windows)) {
+    return toBacktestRun(wire, null, null, toWalkForwardValidationResult(wire.result))
   }
   // 參數掃描的結果是矩陣：認的是它的形狀，與它是哪一種回測無關。
   if ('cells' in wire.result) {

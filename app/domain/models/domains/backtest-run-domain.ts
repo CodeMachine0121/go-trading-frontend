@@ -10,6 +10,7 @@ import { ContractTradingModeDomain } from '~/domain/models/domains/contract-trad
 import { BacktestRunStatusDomain } from '~/domain/models/domains/backtest-run-status-domain'
 import { BacktestRunDto } from '~/domain/models/dto/backtest-run-dto'
 import { BacktestRunDetailDto } from '~/domain/models/dto/backtest-run-detail-dto'
+import { WalkForwardEfficiencyDomain } from '~/domain/models/domains/walk-forward-efficiency-domain'
 
 const PART_SEPARATOR = new LocalizedTextVo(' · ', ' · ')
 const RATE_FRACTION_DIGITS = 1
@@ -60,19 +61,28 @@ export class BacktestRunDomain {
    *
    * 參數掃描先說它是參數掃描、掃了哪幾軸、共幾格——一眼分得出它不是一次普通回測：
    * `參數掃描 · 均線週期 × 止損距離 · 6 格 · BTCUSDT · 1 小時`。
+   *
+   * 滾動驗證也帶著參數掃描，但先認它：`滾動驗證 · 6 個窗格 · BTCUSDT · 1 小時`。
    */
   get description(): LocalizedTextVo {
     const parameterSweep = this.run.parameterSweep
-    const parameterSweepParts = parameterSweep === null
-      ? []
-      : [
-          new LocalizedTextVo('參數掃描', 'Parameter sweep'),
-          AXIS_SEPARATOR.join(parameterSweep.axes.map(axis => axis.toFieldDomain().label())),
-          new LocalizedTextVo(`${parameterSweep.cellCount} 格`, `${parameterSweep.cellCount} cells`),
+    const walkForwardValidation = this.run.walkForwardValidation
+    const leadingParts = walkForwardValidation !== null
+      ? [
+          new LocalizedTextVo('滾動驗證', 'Walk-forward validation'),
+          new LocalizedTextVo(
+            `${walkForwardValidation.windowCount} 個窗格`, `${walkForwardValidation.windowCount} windows`),
         ]
+      : parameterSweep === null
+        ? []
+        : [
+            new LocalizedTextVo('參數掃描', 'Parameter sweep'),
+            AXIS_SEPARATOR.join(parameterSweep.axes.map(axis => axis.toFieldDomain().label())),
+            new LocalizedTextVo(`${parameterSweep.cellCount} 格`, `${parameterSweep.cellCount} cells`),
+          ]
 
     return PART_SEPARATOR.join([
-      ...parameterSweepParts,
+      ...leadingParts,
       new UntranslatedTextVo(this.run.symbol),
       new AggregationIntervalDomain(this.run.interval).label(),
       this.run.leverage === null ? null : new UntranslatedTextVo(`${this.run.leverage.toString()}x`),
@@ -91,6 +101,17 @@ export class BacktestRunDomain {
     }
     if (this.status === 'cancelled') {
       return this.statusLabel
+    }
+    // 滾動驗證完成時，這一句是它的效率——交易服務算好的，算不出來就照實說。
+    const walkForwardValidation = this.run.walkForwardValidation
+    if (this.status === 'succeeded' && walkForwardValidation !== null) {
+      const efficiency = new WalkForwardEfficiencyDomain(walkForwardValidation.walkForwardEfficiency)
+
+      return new LocalizedTextVo(
+        `滾動驗證效率 ${efficiency.text().traditionalChinese}`,
+        efficiency.isComputed
+          ? `Walk-forward efficiency ${efficiency.text().english}`
+          : 'Walk-forward efficiency cannot be computed')
     }
     // 參數掃描沒有單一一張成績單，這一句屬於一次普通回測。
     if (this.status !== 'succeeded'
@@ -137,6 +158,9 @@ export class BacktestRunDomain {
     return new BacktestRunDetailDto(
       this.toDto(),
       this.run.result === null ? null : this.run.result.toDomain().toDto(),
-      this.run.parameterSweepMatrix === null ? null : this.run.parameterSweepMatrix.toDomain().toDto())
+      this.run.parameterSweepMatrix === null ? null : this.run.parameterSweepMatrix.toDomain().toDto(),
+      this.run.walkForwardValidationResult === null
+        ? null
+        : this.run.walkForwardValidationResult.toDomain().toViewDto())
   }
 }

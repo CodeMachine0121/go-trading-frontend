@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { buildBacktestRun } from '../../../fixtures/backtest-run'
 import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
 import { MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS, movingAverageByStopLossMatrix } from '../../../fixtures/parameter-sweep-matrix'
+import {
+  MOVING_AVERAGE_WALK_FORWARD_AXIS,
+  sixWindowResult,
+  sixWindowRunWalkForwardValidation,
+} from '../../../fixtures/walk-forward-validation-result'
 
 describe('BacktestRunDomain 狀態', () => {
   it.each([
@@ -135,5 +140,58 @@ describe('BacktestRunDomain 參數掃描', () => {
 
   it('一般回測的明細沒有矩陣', () => {
     expect(buildBacktestRun({ status: 'succeeded' }).toDomain().toDetailDto().parameterSweep).toBeNull()
+  })
+})
+
+describe('BacktestRunDomain 滾動驗證', () => {
+  // 滾動驗證的輪次同時也帶著參數掃描：先認滾動驗證。
+  const walkForwardRun = {
+    parameterSweep: new BacktestRunParameterSweep([MOVING_AVERAGE_WALK_FORWARD_AXIS], 2),
+    walkForwardValidation: sixWindowRunWalkForwardValidation(),
+  }
+
+  it('列表上那一筆寫「滾動驗證 · 6 個窗格」，接著標的與刻度，不寫參數掃描', () => {
+    const description = buildBacktestRun(walkForwardRun).toDomain().toDto().description
+
+    expect(description.in('zh-TW')).toMatch(/^滾動驗證 · 6 個窗格 · BTCUSDT · /)
+    expect(description.in('zh-TW')).not.toContain('參數掃描')
+    expect(description.in('en')).toMatch(/^Walk-forward validation · 6 windows · BTCUSDT · /)
+  })
+
+  it('完成：那一句是「滾動驗證效率 0.50」', () => {
+    const outcome = buildBacktestRun({ ...walkForwardRun, status: 'succeeded' }).toDomain().toDto().outcome
+
+    expect(outcome?.in('zh-TW')).toBe('滾動驗證效率 0.50')
+    expect(outcome?.in('en')).toBe('Walk-forward efficiency 0.50')
+  })
+
+  it('完成但效率算不出來：那一句是「滾動驗證效率 無法計算」', () => {
+    const outcome = buildBacktestRun({
+      ...walkForwardRun, status: 'succeeded', walkForwardValidation: sixWindowRunWalkForwardValidation(null),
+    }).toDomain().toDto().outcome
+
+    expect(outcome?.in('zh-TW')).toBe('滾動驗證效率 無法計算')
+    expect(outcome?.in('en')).toBe('Walk-forward efficiency cannot be computed')
+  })
+
+  it('還在排隊：說它是滾動驗證，結束那一句還沒有', () => {
+    const dto = buildBacktestRun(walkForwardRun).toDomain().toDto()
+
+    expect(dto.description.in('zh-TW')).toMatch(/^滾動驗證 · 6 個窗格/)
+    expect(dto.outcome).toBeNull()
+  })
+
+  it('點開完成的滾動驗證：帶著每窗格的結果，沒有矩陣也沒有單一成績單', () => {
+    const detail = buildBacktestRun({
+      ...walkForwardRun, status: 'succeeded', walkForwardValidationResult: sixWindowResult(),
+    }).toDomain().toDetailDto()
+
+    expect(detail.walkForwardValidation?.rows).toHaveLength(6)
+    expect(detail.parameterSweep).toBeNull()
+    expect(detail.result).toBeNull()
+  })
+
+  it('一般回測的明細沒有滾動驗證', () => {
+    expect(buildBacktestRun({ status: 'succeeded' }).toDomain().toDetailDto().walkForwardValidation).toBeNull()
   })
 })

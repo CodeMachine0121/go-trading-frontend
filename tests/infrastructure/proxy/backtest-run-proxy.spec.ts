@@ -248,3 +248,93 @@ describe('BacktestRunProxy 參數掃描', () => {
     expect(run.parameterSweepMatrix).toBeNull()
   })
 })
+
+describe('BacktestRunProxy 滾動驗證', () => {
+  const walkForwardSummary = {
+    tuningStretchDays: 180, validationStretchDays: 30, selectionMetric: 'totalReturnRate',
+    windowCount: 6, walkForwardEfficiency: 0.5, combinedValidationReturnRate: 0.045,
+  }
+  const sweepSummary = {
+    axes: [{ label: '均線週期', field: 'strategyScriptParameter', strategyScriptParameterName: '均線週期', signalSourceLabel: '', values: ['10', '20'] }],
+    cellCount: 2,
+  }
+
+  it('列表上的滾動驗證帶著它怎麼切與兩個總結數字', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      runs: [queuedRunWire({ parameterSweep: sweepSummary, walkForwardValidation: walkForwardSummary })], totalCount: 1,
+    }))
+
+    const page = await proxyUnderTest().listRuns(new BacktestRunListQueryDomain(new BacktestRunListQueryDto()), false)
+
+    const walkForward = page.runs[0]!.walkForwardValidation
+    expect(walkForward?.windowCount).toBe(6)
+    expect(walkForward?.walkForwardEfficiency).toBe(0.5)
+    expect(walkForward?.combinedValidationReturnRate).toBe(0.045)
+    expect(walkForward?.tuningStretchDays).toBe(180)
+  })
+
+  it.each([
+    { name: '沒有這個鍵', wire: queuedRunWire() },
+    { name: '寫成 null', wire: queuedRunWire({ walkForwardValidation: null }) },
+  ])('其他輪次（$name）：讀成不是滾動驗證', async ({ wire }) => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ runs: [wire], totalCount: 1 }))
+
+    const page = await proxyUnderTest().listRuns(new BacktestRunListQueryDomain(new BacktestRunListQueryDto()), false)
+
+    expect(page.runs[0]!.walkForwardValidation).toBeNull()
+  })
+
+  it('點開完成的滾動驗證：result 有 windows 就讀成每窗格的結果，不是矩陣、不是成績單', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      ...queuedRunWire({ status: 'succeeded', parameterSweep: sweepSummary, walkForwardValidation: walkForwardSummary }),
+      result: {
+        selectionMetric: 'totalReturnRate',
+        axes: sweepSummary.axes,
+        windows: [
+          {
+            tuningStartTime: '2025-01-01T00:00:00Z',
+            tuningEndTime: '2025-06-29T23:59:59.999999999Z',
+            validationStartTime: '2025-06-30T00:00:00Z',
+            validationEndTime: '2025-07-29T23:59:59.999999999Z',
+            chosenValues: ['20'],
+            tuningSelectionFigure: 0.18,
+            tuningSummary: { totalReturnRate: 0.18, maintenanceMarginBasis: { tier: 1 } },
+            validationSummary: { totalReturnRate: 0.04, maximumDrawdown: 0.02, winRate: 0.5, positionOpenCount: 2 },
+            noSelectableValues: false,
+            failureReason: '',
+          },
+          {
+            tuningStartTime: '2025-01-31T00:00:00Z',
+            tuningEndTime: '2025-07-29T23:59:59.999999999Z',
+            validationStartTime: '2025-07-30T00:00:00Z',
+            validationEndTime: '2025-08-28T23:59:59.999999999Z',
+            chosenValues: null,
+            tuningSelectionFigure: null,
+            tuningSummary: null,
+            validationSummary: null,
+            noSelectableValues: true,
+            failureReason: '',
+          },
+        ],
+        combinedValidationReturnRate: 0.045,
+        walkForwardEfficiency: 0.5,
+      },
+    }))
+
+    const run = await proxyUnderTest().getRun(40)
+
+    const result = run.walkForwardValidationResult!
+    expect(run.parameterSweepMatrix).toBeNull()
+    expect(run.result).toBeNull()
+    expect(result.windows).toHaveLength(2)
+    expect(result.windows[0]!.tuningEndTime).toEqual(new Date('2025-06-29T23:59:59.999Z'))
+    expect(result.windows[0]!.chosenValues).toEqual(['20'])
+    expect(result.windows[0]!.tuningSummary).toEqual({ totalReturnRate: 0.18 })
+    expect(result.windows[0]!.validationSummary?.positionOpenCount).toBe(2)
+    expect(result.windows[1]!.chosenValues).toEqual([])
+    expect(result.windows[1]!.noSelectableValues).toBe(true)
+    expect(result.axes.map(axis => axis.strategyScriptParameterName)).toEqual(['均線週期'])
+    expect(result.walkForwardEfficiency).toBe(0.5)
+    expect(result.combinedValidationReturnRate).toBe(0.045)
+  })
+})

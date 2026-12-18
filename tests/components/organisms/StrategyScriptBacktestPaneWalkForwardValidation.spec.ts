@@ -10,6 +10,9 @@ import { BackendRequestRejectedError } from '~/domain/errors/backend-request-rej
 import { buildTradingSymbolApplication } from '../../fixtures/trading-symbol-application'
 import { buildTimeZone } from '../../fixtures/time-zone'
 import { buildBacktestProxy, buildBacktestRun, buildBacktestRunProxy } from '../../fixtures/backtest-run'
+import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
+import { ParameterSweepAxis } from '~/domain/models/entities/parameter-sweep-axis'
+import { sixWindowRunWalkForwardValidation } from '../../fixtures/walk-forward-validation-result'
 
 // 繪圖函式庫是最外層的邊界：它需要真正的畫布，而這裡要驗的不是它畫得對不對。
 vi.mock('lightweight-charts', () => ({
@@ -201,5 +204,21 @@ describe('StrategyScriptBacktestPane 滾動驗證', () => {
     await submit(wrapper)
 
     expect(proxy.submitBacktest).toHaveBeenCalledOnce()
+  })
+
+  it('送出後「我的回測」最上面多一筆，標明是滾動驗證', async () => {
+    const wrapper = mountPane(buildBacktestProxy({
+      submitBacktest: vi.fn().mockResolvedValue(buildBacktestRun({
+        id: 88,
+        parameterSweep: new BacktestRunParameterSweep(
+          [new ParameterSweepAxis('stopLossPercentage', '', '', ['1', '2', '3', '4'])], 4),
+        walkForwardValidation: sixWindowRunWalkForwardValidation(null, null),
+      })),
+    }))
+
+    await fillLegalWalkForward(wrapper)
+    await submit(wrapper)
+
+    expect(wrapper.text()).toContain('滾動驗證 · 6 個窗格 · BTCUSDT')
   })
 })
