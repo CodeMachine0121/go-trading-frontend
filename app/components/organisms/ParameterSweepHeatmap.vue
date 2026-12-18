@@ -17,8 +17,9 @@ const { localize } = useLocalizedText()
 const segmentKey = ref<ParameterSweepSegment>(matrix.segments[0]!.segment)
 const metricKey = ref<string | null>(null)
 
-// 段落選單只列得出矩陣裡的那幾段，所以選著的一定找得到。
-const segment = computed(() => matrix.segments.find(candidate => candidate.segment === segmentKey.value)!)
+// 選著的那一段在換上來的矩陣裡沒有時（有切分換成沒切分），看它的第一段。
+const segment = computed(() => matrix.segments.find(candidate => candidate.segment === segmentKey.value)
+  ?? matrix.segments[0]!)
 
 /** 選著的數字在這一段沒有時（換了段落），看這一段的預設數字。 */
 const heatmap = computed(() => segment.value.heatmaps.find(candidate => candidate.metric.key === metricKey.value)

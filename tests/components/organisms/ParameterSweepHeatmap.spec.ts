@@ -100,6 +100,17 @@ describe('ParameterSweepHeatmap 調參段與驗證段', () => {
     expect(cellTexts(wrapper)[0]).toEqual(['-5.00%', '+1.00%'])
   })
 
+  it('看著驗證段時換上一份沒有切分的矩陣：看它的整段', async () => {
+    const wrapper = mountHeatmap(matrix)
+    await wrapper.get('[data-testid="parameter-sweep-segment-select"]').setValue('validation')
+
+    await wrapper.setProps({ matrix: new ParameterSweepMatrix([STOP_LOSS_AXIS], [
+      succeededCell(['1'], { totalReturnRate: 0.3 }), succeededCell(['2'], { totalReturnRate: 0.4 }),
+    ]).toDomain().toDto() })
+
+    expect(cellTexts(wrapper)[0]).toEqual(['+30.00%', '+40.00%'])
+  })
+
   it('選著的數字在另一段沒有時，換成那一段的預設數字', async () => {
     const wrapper = mountHeatmap(matrix)
 
