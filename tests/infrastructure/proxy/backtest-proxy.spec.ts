@@ -298,6 +298,8 @@ describe('BacktestProxy', () => {
 
     expect(failure).toBeInstanceOf(BacktestFieldError)
     expect((failure as BacktestFieldError).field).toBe('slippage')
+    expect((failure as BacktestFieldError).localizedMessage.in('zh-TW'))
+      .toBe('backtest validation failed: 滑點不得為負')
   })
 
   it('讀回來的那一份說得出總共付了多少、每一筆付了多少', async () => {

@@ -55,7 +55,7 @@ describe('TradingStrategyBacktestPane 重演一份合約交易策略', () => {
     expect(wrapper.find('[data-testid="contract-symbol-select"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="symbol-select"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="backtest-leverage-input"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="backtest-slippage-input"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
     const modeSelect = wrapper.get('[data-testid="backtest-contract-trading-mode-select"]')
     expect((modeSelect.element as HTMLSelectElement).value).toBe('longShort')
   })

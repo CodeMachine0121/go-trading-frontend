@@ -695,6 +695,15 @@ describe('StrategyScriptBacktestPane 切成英文', () => {
 })
 
 describe('StrategyScriptBacktestPane 這一次成交偏多少', () => {
+  it('現貨也有滑點那一格，標題與說明與合約那一格一字不差', () => {
+    const wrapper = mountPane(buildProxy())
+
+    const slippageField = wrapper.get('.backtest-condition-fields__slippage')
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
+    expect(slippageField.text()).toContain('滑點（%）')
+    expect(slippageField.text()).toContain('留白就不計。每一次成交往不利的方向偏這麼多')
+  })
+
   it('滑點填了就送出去', async () => {
     const proxy = buildProxy()
     const wrapper = mountPane(proxy)
@@ -740,6 +749,7 @@ describe('StrategyScriptBacktestPane 這一次成交偏多少', () => {
     await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('100')
     await submitBacktest(wrapper)
 
-    expect(proxy.submitBacktest).toHaveBeenCalled()
+    const request = vi.mocked(proxy.submitBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.toString()).toBe('100')
   })
 })
