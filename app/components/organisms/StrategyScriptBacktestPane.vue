@@ -7,6 +7,10 @@ import AppPanel from '~/components/atoms/AppPanel.vue'
 import BacktestConditionFields from '~/components/molecules/BacktestConditionFields.vue'
 import BacktestRuleGuideDialog from '~/components/molecules/BacktestRuleGuideDialog.vue'
 import BacktestRunPanel from '~/components/organisms/BacktestRunPanel.vue'
+import ParameterSweepFields from '~/components/molecules/ParameterSweepFields.vue'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import AppIcon from '~/components/atoms/AppIcon.vue'
 import type { BacktestApplication } from '~/application/backtest-application'
 import type { TradingSymbolApplication } from '~/application/trading-symbol-application'
@@ -145,6 +149,14 @@ const fillTimingOptions = backtestApplication.listFillTimingOptions()
 const fillTiming = ref<string>(fillTimingOptions[0]?.value ?? 'close')
 const validationStartTime = ref('')
 
+// 參數掃描的軸。沒有軸就是只跑這一組條件——送出去的與沒有參數掃描以前一字不差。
+const parameterSweepAxes = ref<readonly ParameterSweepAxisDto[]>([])
+const parameterSweepOverview = computed(
+  () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
+// 能掃哪幾格跟著工作區宣告的參數走：多宣告一個，選單就多一項。
+const parameterSweepFieldOptions = computed(() => backtestApplication.listParameterSweepFieldOptions(
+  replaysOnContractAccount, parameters.map(parameter => new ParameterSweepScriptParameterDto(parameter.name))))
+
 /**
  * 這一次還什麼都沒說：沒跑過、沒在跑、也沒有任何一則提示。
  * 那時結果那一塊不留白，而是說一句「按下去之後這裡會出現什麼」。
@@ -206,6 +218,7 @@ function buildRequest(): BacktestRequestDto {
     fillTiming.value as FillTiming,
     // 留白就是不切分；填了就照使用者的時區讀成那一刻。
     validationStartTime.value === '' ? null : timeZone.parseMinuteInput(validationStartTime.value),
+    parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
   )
 }
 </script>
@@ -276,7 +289,18 @@ function buildRequest(): BacktestRequestDto {
         :position-sizing-value-error="fieldMessage('positionSizingValue')"
         :exit-levels-error="fieldMessage('exitLevels')"
         :transaction-costs-error="fieldMessage('transactionCosts')"
-      />
+        :swept-fields="parameterSweepOverview.sweptFields"
+        :submits-parameter-sweep="parameterSweepAxes.length > 0"
+      >
+        <ParameterSweepFields
+          v-model="parameterSweepAxes"
+          :options="parameterSweepFieldOptions"
+          :overview="parameterSweepOverview"
+          :axis-errors="[fieldMessage('parameterSweepFirstAxis'), fieldMessage('parameterSweepSecondAxis')]"
+          :error="fieldMessage('parameterSweep')"
+          :disabled="backtestRun.running.value"
+        />
+      </BacktestConditionFields>
 
       <p
         v-if="backtestRun.messageFor('script')"

@@ -8,6 +8,10 @@ import AppIcon from '~/components/atoms/AppIcon.vue'
 import BacktestConditionFields from '~/components/molecules/BacktestConditionFields.vue'
 import BacktestRuleGuideDialog from '~/components/molecules/BacktestRuleGuideDialog.vue'
 import BacktestRunPanel from '~/components/organisms/BacktestRunPanel.vue'
+import ParameterSweepFields from '~/components/molecules/ParameterSweepFields.vue'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import type { BacktestApplication } from '~/application/backtest-application'
 import type { TradingSymbolApplication } from '~/application/trading-symbol-application'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
@@ -37,6 +41,7 @@ const {
   marketDataKind = 'kCandle',
   replaysOnContractAccount = false,
   active = true,
+  sweepableParameters = [],
 } = defineProps<{
   backtestApplication: BacktestApplication
   tradingSymbolApplication: TradingSymbolApplication
@@ -58,6 +63,8 @@ const {
   replaysOnContractAccount?: boolean
   /** 目前這個分頁是否可見；隱藏時暫停下方回測列表輪詢。 */
   active?: boolean
+  /** 這一份的信號來源各自宣告的參數，參數掃描可以拿來掃。 */
+  sweepableParameters?: readonly ParameterSweepScriptParameterDto[]
 }>()
 
 const symbol = ref('')
@@ -118,6 +125,13 @@ const fillTimingOptions = backtestApplication.listFillTimingOptions()
 const fillTiming = ref<string>(fillTimingOptions[0]?.value ?? 'close')
 const validationStartTime = ref('')
 
+// 參數掃描的軸。沒有軸就是只跑這一組條件——送出去的與沒有參數掃描以前一字不差。
+const parameterSweepAxes = ref<readonly ParameterSweepAxisDto[]>([])
+const parameterSweepOverview = computed(
+  () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
+const parameterSweepFieldOptions = computed(() => backtestApplication.listParameterSweepFieldOptions(
+  replaysOnContractAccount, sweepableParameters))
+
 // 規則被改存過之後，上一次那次重演說的就是上一版了。
 watch(() => savedGeneration, () => backtestRun.clear())
 
@@ -156,6 +170,7 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
     fillTiming.value as FillTiming,
     // 留白就是不切分；填了就照使用者的時區讀成那一刻。
     validationStartTime.value === '' ? null : timeZone.parseMinuteInput(validationStartTime.value),
+    parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
   )
 }
 </script>
@@ -233,7 +248,18 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
         :position-sizing-value-error="fieldMessage('positionSizingValue')"
         :exit-levels-error="fieldMessage('exitLevels')"
         :transaction-costs-error="fieldMessage('transactionCosts')"
-      />
+        :swept-fields="parameterSweepOverview.sweptFields"
+        :submits-parameter-sweep="parameterSweepAxes.length > 0"
+      >
+        <ParameterSweepFields
+          v-model="parameterSweepAxes"
+          :options="parameterSweepFieldOptions"
+          :overview="parameterSweepOverview"
+          :axis-errors="[fieldMessage('parameterSweepFirstAxis'), fieldMessage('parameterSweepSecondAxis')]"
+          :error="fieldMessage('parameterSweep')"
+          :disabled="backtestRun.running.value"
+        />
+      </BacktestConditionFields>
     </AppPanel>
 
     <!--

@@ -1,0 +1,104 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import TradingStrategyBacktestPane from '~/components/organisms/TradingStrategyBacktestPane.vue'
+import type { IBacktestProxy } from '~/domain/interface/i-backtest-proxy'
+import { BacktestApplication } from '~/application/backtest-application'
+import { BacktestService } from '~/domain/service/backtest-service'
+import { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
+import { buildTradingSymbolApplication } from '../../fixtures/trading-symbol-application'
+import { TradingSymbolApplication } from '~/application/trading-symbol-application'
+import { TradingSymbolService } from '~/domain/service/trading-symbol-service'
+import { buildContractTradingSymbol, buildContractTradingSymbolProxy } from '../../fixtures/contract-proxies'
+import { buildTimeZone } from '../../fixtures/time-zone'
+import { buildBacktestRun, buildBacktestRunProxy } from '../../fixtures/backtest-run'
+
+vi.mock('lightweight-charts', () => ({
+  createChart: vi.fn(() => ({
+    addSeries: vi.fn(() => ({ setData: vi.fn(), applyOptions: vi.fn() })),
+    applyOptions: vi.fn(),
+    timeScale: vi.fn(() => ({ fitContent: vi.fn() })),
+    remove: vi.fn(),
+  })),
+  LineSeries: 'LineSeries',
+}))
+
+const TREND_MOVING_AVERAGE = 'strategyScriptParameter:趨勢:均線週期'
+
+function buildProxy(): IBacktestProxy {
+  return {
+    submitBacktest: vi.fn().mockResolvedValue(buildBacktestRun()),
+    submitTradingStrategyBacktest: vi.fn().mockResolvedValue(buildBacktestRun()),
+    submitContractBacktest: vi.fn().mockResolvedValue(buildBacktestRun()),
+    submitContractTradingStrategyBacktest: vi.fn().mockResolvedValue(buildBacktestRun()),
+  }
+}
+
+function mountPane(proxy: IBacktestProxy, props: Record<string, unknown> = {}) {
+  return mount(TradingStrategyBacktestPane, {
+    props: {
+      backtestApplication: new BacktestApplication(new BacktestService(proxy, buildBacktestRunProxy())),
+      tradingSymbolApplication: props.replaysOnContractAccount === true
+        // 合約標的清單認得 BTCUSDT。
+        ? new TradingSymbolApplication(new TradingSymbolService(
+            { findTradingSymbols: vi.fn().mockResolvedValue([]) },
+            buildContractTradingSymbolProxy([buildContractTradingSymbol('BTCUSDT')])))
+        : buildTradingSymbolApplication(),
+      timeZone: buildTimeZone(),
+      tradingStrategyId: 7,
+      savedGeneration: 0,
+      sweepableParameters: [new ParameterSweepScriptParameterDto('均線週期', '趨勢')],
+      ...props,
+    },
+  })
+}
+
+async function sweepTrendMovingAverage(wrapper: ReturnType<typeof mountPane>) {
+  await wrapper.get('[data-testid="parameter-sweep-add-axis-button"]').trigger('click')
+  await wrapper.get('[data-testid="parameter-sweep-field-select"]').setValue(TREND_MOVING_AVERAGE)
+  await wrapper.get('[data-testid="parameter-sweep-mode-select"]').setValue('list')
+  await wrapper.get('[data-testid="parameter-sweep-values-input"]').setValue('10, 20')
+}
+
+async function fillSymbolAndRun(wrapper: ReturnType<typeof mountPane>, symbolSelect = 'symbol-select') {
+  await flushPromises()
+  await wrapper.get(`[data-testid="${symbolSelect}"]`).setValue('BTCUSDT')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
+describe('TradingStrategyBacktestPane 參數掃描', () => {
+  it('參數選單有一項「趨勢 · 均線週期」', async () => {
+    const wrapper = mountPane(buildProxy())
+
+    await wrapper.get('[data-testid="parameter-sweep-add-axis-button"]').trigger('click')
+
+    const labels = wrapper.get('[data-testid="parameter-sweep-field-select"]').findAll('option').map(option => option.text())
+    expect(labels).toContain('趨勢 · 均線週期')
+    expect(labels).not.toContain('槓桿倍數')
+  })
+
+  it.each([
+    { name: '現貨交易策略', contract: false, symbolSelect: 'symbol-select', submitted: 'submitTradingStrategyBacktest' },
+    { name: '合約交易策略', contract: true, symbolSelect: 'contract-symbol-select', submitted: 'submitContractTradingStrategyBacktest' },
+  ] as const)('$name 送出的那一軸寫明信號來源', async ({ contract, symbolSelect, submitted }) => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy, { replaysOnContractAccount: contract })
+
+    await sweepTrendMovingAverage(wrapper)
+    expect(wrapper.get('[data-testid="run-backtest-button"]').text()).toBe('送出參數掃描')
+    await fillSymbolAndRun(wrapper, symbolSelect)
+
+    const [sweptAxis] = vi.mocked(proxy[submitted]).mock.calls[0]![0].parameterSweep!.axes
+    expect(sweptAxis!.signalSourceLabel).toBe('趨勢')
+    expect(sweptAxis!.strategyScriptParameterName).toBe('均線週期')
+  })
+
+  it('沒有軸：送出去的請求沒有參數掃描', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await fillSymbolAndRun(wrapper)
+
+    expect(vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0].parameterSweep).toBeNull()
+  })
+})
