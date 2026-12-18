@@ -5,6 +5,7 @@ import type { PositionDirection } from '~/domain/models/vo/position-direction-vo
 import type { TradeExitReason } from '~/domain/models/vo/trade-exit-reason-vo'
 import {
   Backtest,
+  BacktestBuyAndHoldBenchmark,
   BacktestRiskAdjustedReturn,
   BacktestTradeStatistics,
   ClosedTrade,
@@ -105,6 +106,14 @@ export type BacktestWire = {
     sharpeRatio?: number | null
     sortinoRatio?: number | null
     calmarRatio?: number | null
+    /**
+     * 買進持有對照三格（比例）。
+     *
+     * 選填，因為比這一刀早存下的成績單整個鍵都不出現——那時就是沒有算，不是零。
+     */
+    buyAndHoldTotalReturnRate?: number | null
+    buyAndHoldMaximumDrawdown?: number | null
+    excessReturn?: number | null
   }
   closedTrades: ClosedTradeWire[] | null
   equityCurve: EquityPointWire[] | null
@@ -194,6 +203,7 @@ export function toContractBacktest(wire: ContractBacktestWire): Backtest {
     wire.inSample === undefined ? null : toContractBacktest(wire.inSample),
     wire.validation === undefined ? null : toContractBacktest(wire.validation),
     riskAdjustedReturnOf(wire.summary),
+    buyAndHoldBenchmarkOf(wire.summary),
   )
 }
 
@@ -238,6 +248,7 @@ export function toBacktest(wire: BacktestWire): Backtest {
     wire.inSample === undefined ? null : toBacktest(wire.inSample),
     wire.validation === undefined ? null : toBacktest(wire.validation),
     riskAdjustedReturnOf(wire.summary),
+    buyAndHoldBenchmarkOf(wire.summary),
   )
 }
 
@@ -271,4 +282,16 @@ function validationStartTimeOf(wire: Pick<BacktestWire, 'validationStartTime'>):
   return wire.validationStartTime === undefined || wire.validationStartTime === null
     ? null
     : new Date(wire.validationStartTime)
+}
+
+/** 買進持有對照，兩種重演讀法一樣。三格都有才算有；少了任何一格就當沒有算，不拼出半組。 */
+function buyAndHoldBenchmarkOf(summary: BacktestWire['summary']): BacktestBuyAndHoldBenchmark | null {
+  const { buyAndHoldTotalReturnRate, buyAndHoldMaximumDrawdown, excessReturn } = summary
+  if (typeof buyAndHoldTotalReturnRate !== 'number'
+    || typeof buyAndHoldMaximumDrawdown !== 'number'
+    || typeof excessReturn !== 'number') {
+    return null
+  }
+
+  return new BacktestBuyAndHoldBenchmark(buyAndHoldTotalReturnRate, buyAndHoldMaximumDrawdown, excessReturn)
 }

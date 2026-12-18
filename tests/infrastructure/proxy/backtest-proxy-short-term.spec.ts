@@ -273,3 +273,65 @@ describe('BacktestProxy short-term replays', () => {
     expect((failure as BacktestFieldError).field).toBe(field)
   })
 })
+
+describe('BacktestProxy 讀買進持有對照', () => {
+  const benchmarked = (buyAndHoldTotalReturnRate: number, buyAndHoldMaximumDrawdown: number, excessReturn: number) => ({
+    summary: {
+      ...resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z').summary,
+      buyAndHoldTotalReturnRate, buyAndHoldMaximumDrawdown, excessReturn,
+    },
+  })
+
+  it('讀出整段、調參段、驗證段各自的三格', async () => {
+    const backtest = await replayedRun(resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z', {
+      ...benchmarked(0.2, 0.2, -0.05),
+      validationStartTime: '2026-01-21T00:00:00Z',
+      inSample: resultWire('2026-01-01T00:00:00Z', '2026-01-20T23:00:00Z', benchmarked(0.1, 0, 0.15)),
+      validation: resultWire('2026-01-21T00:00:00Z', '2026-01-31T23:00:00Z', benchmarked(-0.25, 0.25, 0.5)),
+    }))
+
+    expect(backtest.buyAndHoldBenchmark).toEqual(
+      { buyAndHoldTotalReturnRate: 0.2, buyAndHoldMaximumDrawdown: 0.2, excessReturn: -0.05 })
+    expect(backtest.inSample?.buyAndHoldBenchmark).toEqual(
+      { buyAndHoldTotalReturnRate: 0.1, buyAndHoldMaximumDrawdown: 0, excessReturn: 0.15 })
+    expect(backtest.validation?.buyAndHoldBenchmark).toEqual(
+      { buyAndHoldTotalReturnRate: -0.25, buyAndHoldMaximumDrawdown: 0.25, excessReturn: 0.5 })
+  })
+
+  it('合約重演的成績單也讀得出三格', async () => {
+    const wire = resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z')
+    const backtest = await replayedRun({
+      ...wire,
+      tradingMode: 'longShort',
+      leverage: '1',
+      summary: {
+        ...benchmarked(0.2, 0.2, 0).summary,
+        liquidationExitCount: 0,
+        totalFundingFee: '0',
+        longTradeCount: 0,
+        longWinRate: null,
+        shortTradeCount: 0,
+        shortWinRate: null,
+        blockedOpeningCount: 0,
+        maintenanceMarginBasis: { kind: 'smallestTier', confirmedAt: null },
+      },
+    }, 'contractScript')
+
+    expect(backtest.buyAndHoldBenchmark).toEqual(
+      { buyAndHoldTotalReturnRate: 0.2, buyAndHoldMaximumDrawdown: 0.2, excessReturn: 0 })
+  })
+
+  it.each([
+    ['三格的鍵都不出現（以前存下的成績單）', {}],
+    ['三格都是 null', { buyAndHoldTotalReturnRate: null, buyAndHoldMaximumDrawdown: null, excessReturn: null }],
+    ['只少了超額報酬', { buyAndHoldTotalReturnRate: 0.2, buyAndHoldMaximumDrawdown: 0.2 }],
+    ['只少了買進持有最大回撤', { buyAndHoldTotalReturnRate: 0.2, excessReturn: -0.05 }],
+    ['只少了買進持有報酬率', { buyAndHoldMaximumDrawdown: 0.2, excessReturn: -0.05 }],
+  ])('%s時讀成沒有，不拼出半組，其他數字照舊', async (_, figures) => {
+    const wire = resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z')
+    const backtest = await replayedRun({ ...wire, summary: { ...wire.summary, ...figures } })
+
+    expect(backtest.buyAndHoldBenchmark).toBeNull()
+    expect(backtest.totalReturnRate).toBe(0.05)
+  })
+})

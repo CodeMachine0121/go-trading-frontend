@@ -6,6 +6,7 @@ import type { TradeExitReason } from '~/domain/models/vo/trade-exit-reason-vo'
 import { AggregationIntervalDomain } from '~/domain/models/domains/aggregation-interval-domain'
 import { BacktestResultDto } from '~/domain/models/dto/backtest-result-dto'
 import { BacktestSummaryDto } from '~/domain/models/dto/backtest-summary-dto'
+import { BacktestBuyAndHoldBenchmarkDto } from '~/domain/models/dto/backtest-buy-and-hold-benchmark-dto'
 import { ClosedTradeDto } from '~/domain/models/dto/closed-trade-dto'
 import { EquityPointDto } from '~/domain/models/dto/equity-point-dto'
 import { ContractClosedTradeDto } from '~/domain/models/dto/contract-closed-trade-dto'
@@ -160,6 +161,12 @@ export class BacktestDomain {
   }
 
   private summaryDto(): BacktestSummaryDto {
+    const benchmark = this.backtest.buyAndHoldBenchmark
+    // 超額報酬與總報酬率同一個單位（比例），寫成百分點；正號規則與 signedPercentage 一致。
+    const excessReturnPoints = benchmark === null
+      ? ''
+      : `${benchmark.excessReturn > 0 ? '+' : ''}${(benchmark.excessReturn * 100).toFixed(RATE_FRACTION_DIGITS)}`
+
     return new BacktestSummaryDto(
       this.amount(this.backtest.initialCapital),
       this.amount(this.backtest.finalEquity),
@@ -188,6 +195,13 @@ export class BacktestDomain {
       new BacktestTradeStatisticsDomain(this.backtest.tradeStatistics).toDto(),
       new FillTimingDomain(this.backtest.fillTiming).label(),
       new BacktestRiskAdjustedReturnDomain(this.backtest.riskAdjustedReturn).toDto(),
+      benchmark === null
+        ? null
+        : new BacktestBuyAndHoldBenchmarkDto(
+            this.signedPercentage(benchmark.buyAndHoldTotalReturnRate),
+            this.percentage(benchmark.buyAndHoldMaximumDrawdown, RATE_FRACTION_DIGITS),
+            new LocalizedTextVo(`${excessReturnPoints} 個百分點`, `${excessReturnPoints} pp`),
+            this.toneOfNumber(benchmark.excessReturn)),
     )
   }
 

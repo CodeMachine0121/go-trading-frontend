@@ -109,6 +109,20 @@ export class BacktestRiskAdjustedReturn {
   ) {}
 }
 
+/**
+ * Entity：買進持有對照三格，交易服務算好的，原樣（比例：0.2 是 20%，-0.05 是落後 5 個百分點）。
+ *
+ * 三格一起有、一起沒有——以前存下的成績單一格都沒有，那時是 `Backtest.buyAndHoldBenchmark` 為 `null`，
+ * 而不是三個零：「沒有算」與「抱著沒賺沒賠」是兩件不同的事。
+ */
+export class BacktestBuyAndHoldBenchmark {
+  constructor(
+    public readonly buyAndHoldTotalReturnRate: number,
+    public readonly buyAndHoldMaximumDrawdown: number,
+    public readonly excessReturn: number,
+  ) {}
+}
+
 /** Entity：資金曲線上的一點——那一根 K 線收盤之後，手上總共值多少。 */
 export class EquityPoint {
   constructor(
@@ -183,6 +197,8 @@ export class Backtest {
     /** 三格風險調整後報酬。比這一刀早的交易服務不說，那時就是三格都不適用。 */
     public readonly riskAdjustedReturn: BacktestRiskAdjustedReturn
       = new BacktestRiskAdjustedReturn(null, null, null),
+    /** 買進持有對照。以前存下的成績單沒有，那時是 `null`。 */
+    public readonly buyAndHoldBenchmark: BacktestBuyAndHoldBenchmark | null = null,
   ) {}
 
   toDomain(): BacktestDomain {

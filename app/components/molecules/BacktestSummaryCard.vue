@@ -51,6 +51,36 @@ const { localize } = useLocalizedText()
         {{ summary.maximumDrawdown }}
       </dd>
     </div>
+    <!-- 買進持有對照：三格一起有、一起沒有；以前的成績單沒有，整組不出現。前兩格說的是行情，所以不上色。 -->
+    <template v-if="summary.buyAndHoldBenchmark">
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.buyAndHoldTotalReturnRate') }}</dt>
+        <dd data-testid="summary-buy-and-hold-total-return-rate">
+          {{ summary.buyAndHoldBenchmark.buyAndHoldTotalReturnRate }}
+        </dd>
+      </div>
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.buyAndHoldMaximumDrawdown') }}</dt>
+        <dd data-testid="summary-buy-and-hold-maximum-drawdown">
+          {{ summary.buyAndHoldBenchmark.buyAndHoldMaximumDrawdown }}
+        </dd>
+      </div>
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.excessReturn') }}</dt>
+        <dd
+          :class="`backtest-summary-card__value--${summary.buyAndHoldBenchmark.excessReturnTone}`"
+          data-testid="summary-excess-return"
+        >
+          {{ localize(summary.buyAndHoldBenchmark.excessReturn) }}
+        </dd>
+      </div>
+      <p
+        class="backtest-summary-card__note backtest-summary-card__item--wide"
+        data-testid="summary-buy-and-hold-note"
+      >
+        {{ t('backtest.summaryCard.buyAndHoldNote') }}
+      </p>
+    </template>
     <div class="backtest-summary-card__item">
       <dt>{{ t('backtest.summaryCard.winRate') }}</dt>
       <dd data-testid="summary-win-rate">
