@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import BacktestRunDetailDialog from '~/components/organisms/BacktestRunDetailDialog.vue'
 import {
   Backtest,
+  BacktestRiskAdjustedReturn,
   BacktestTradeStatistics,
   ClosedTrade,
   ContractBacktestFigures,
@@ -41,6 +42,7 @@ function completedBacktest(overrides: Partial<{
   closedTrades: ClosedTrade[]
   contractFigures: ContractBacktestFigures | null
   split: { inSample: Backtest, validation: Backtest } | null
+  riskAdjustedReturn: BacktestRiskAdjustedReturn
 }> = {}): Backtest {
   const closedTrades = overrides.closedTrades ?? [new ClosedTrade(
     'long', RUN_START, new Decimal('100'), RUN_END, new Decimal('110'),
@@ -60,7 +62,8 @@ function completedBacktest(overrides: Partial<{
     'nextOpen',
     overrides.split ? new Date('2026-08-21T00:00:00Z') : null,
     overrides.split?.inSample ?? null,
-    overrides.split?.validation ?? null)
+    overrides.split?.validation ?? null,
+    overrides.riskAdjustedReturn)
 }
 
 function detailOf(run: Parameters<typeof buildBacktestRun>[0]) {
@@ -180,6 +183,73 @@ describe('BacktestRunDetailDialog 完成的那一筆', () => {
 
     expect(wrapper.get('[data-testid="summary-profit-factor"]').text()).toBe('2.50')
     expect(wrapper.get('[data-testid="summary-fill-timing"]').text()).toBe('下一格開盤成交')
+  })
+
+  it('三段的成績單各自寫出自己的風險調整後報酬', () => {
+    const wrapper = mountDialog({
+      detail: detailOf({
+        status: 'succeeded',
+        result: completedBacktest({
+          riskAdjustedReturn: new BacktestRiskAdjustedReturn(1.5, 2, 3),
+          split: {
+            inSample: completedBacktest({ riskAdjustedReturn: new BacktestRiskAdjustedReturn(1.9, null, 4) }),
+            validation: completedBacktest({ riskAdjustedReturn: new BacktestRiskAdjustedReturn(0.8, 1.2, 0.5) }),
+          },
+        }),
+      }),
+    }, { BacktestEquityCurveChart: true })
+
+    const sharpeIn = (kind: string) => wrapper
+      .get(`section[data-testid="backtest-result-section-${kind}"] [data-testid="summary-sharpe-ratio"]`).text()
+    expect(sharpeIn('validation')).toBe('0.80')
+    expect(sharpeIn('whole')).toBe('1.50')
+    expect(sharpeIn('inSample')).toBe('1.90')
+  })
+
+  it('一筆完成的回測輪次寫出夏普比率與讀法說明', () => {
+    const wrapper = mountDialog({
+      detail: detailOf({
+        status: 'succeeded',
+        result: completedBacktest({ riskAdjustedReturn: new BacktestRiskAdjustedReturn(1.1, -0.25, 0) }),
+      }),
+    })
+
+    expect(wrapper.get('[data-testid="summary-sharpe-ratio"]').text()).toBe('1.10')
+    expect(wrapper.get('[data-testid="summary-sortino-ratio"]').text()).toBe('-0.25')
+    expect(wrapper.get('[data-testid="summary-calmar-ratio"]').text()).toBe('0.00')
+    const note = wrapper.get('[data-testid="summary-risk-adjusted-return-note"]').text()
+    for (const taught of ['每日報酬', '台股一年 252 天', '加密貨幣 365 天', '無風險利率 0', '期間很短時年化數字不穩定']) {
+      expect(note).toContain(taught)
+    }
+  })
+
+  it('比這一刀早的回測輪次三格都寫不適用，說明照樣顯示，其他數字照舊', () => {
+    const wrapper = mountDialog({ detail: detailOf({ status: 'succeeded', result: completedBacktest() }) })
+
+    expect(wrapper.get('[data-testid="summary-sharpe-ratio"]').text()).toBe('不適用')
+    expect(wrapper.get('[data-testid="summary-sortino-ratio"]').text()).toBe('不適用')
+    expect(wrapper.get('[data-testid="summary-calmar-ratio"]').text()).toBe('不適用')
+    expect(wrapper.find('[data-testid="summary-risk-adjusted-return-note"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="summary-total-return-rate"]').text()).toBe('+25.00%')
+    expect(wrapper.get('[data-testid="summary-profit-factor"]').text()).toBe('2.50')
+  })
+
+  it('合約重演的成績單也寫出卡瑪比率', () => {
+    const wrapper = mountDialog({
+      detail: detailOf({
+        kind: 'contractScript',
+        status: 'succeeded',
+        leverage: new Decimal(1),
+        tradingMode: 'longShort',
+        result: completedBacktest({
+          riskAdjustedReturn: new BacktestRiskAdjustedReturn(null, null, 2.5),
+          contractFigures: new ContractBacktestFigures(
+            'longShort', new Decimal(1), 0, new Decimal(0), 1, 1, 0, null, 0, 'smallestTier', null),
+        }),
+      }),
+    })
+
+    expect(wrapper.get('[data-testid="summary-calmar-ratio"]').text()).toBe('2.50')
   })
 
   it('合約的成績單與明細說出合約帳戶的事', () => {

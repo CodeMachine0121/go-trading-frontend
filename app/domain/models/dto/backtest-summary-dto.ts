@@ -1,6 +1,7 @@
 import type { ProfitTone } from '~/domain/models/vo/profit-tone-vo'
 import type { ContractBacktestSummaryDto } from '~/domain/models/dto/contract-backtest-summary-dto'
 import type { BacktestTradeStatisticsDto } from '~/domain/models/dto/backtest-trade-statistics-dto'
+import type { BacktestRiskAdjustedReturnDto } from '~/domain/models/dto/backtest-risk-adjusted-return-dto'
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 
 /**
@@ -71,5 +72,7 @@ export class BacktestSummaryDto {
     public readonly tradeStatistics: BacktestTradeStatisticsDto | null = null,
     /** 這一次的成交時點，例如「下一格開盤成交」。 */
     public readonly fillTimingLabel: LocalizedTextVo | null = null,
+    /** 風險調整後報酬三格，看的是資金曲線而不是已平倉交易。 */
+    public readonly riskAdjustedReturn: BacktestRiskAdjustedReturnDto | null = null,
   ) {}
 }

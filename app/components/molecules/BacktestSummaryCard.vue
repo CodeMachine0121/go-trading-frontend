@@ -181,6 +181,36 @@ const { localize } = useLocalizedText()
         {{ t('backtest.summaryCard.tradeStatisticsNote') }}
       </p>
     </template>
+    <!--
+      三格與五格分開：五格只看已平倉交易，三格看資金曲線——兩個事實來源，兩段說明。
+      說明不論三格是否都不適用都顯示：「為什麼不適用」正寫在它裡面。
+    -->
+    <template v-if="summary.riskAdjustedReturn">
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.sharpeRatio') }}</dt>
+        <dd data-testid="summary-sharpe-ratio">
+          {{ localize(summary.riskAdjustedReturn.sharpeRatio) }}
+        </dd>
+      </div>
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.sortinoRatio') }}</dt>
+        <dd data-testid="summary-sortino-ratio">
+          {{ localize(summary.riskAdjustedReturn.sortinoRatio) }}
+        </dd>
+      </div>
+      <div class="backtest-summary-card__item">
+        <dt>{{ t('backtest.summaryCard.calmarRatio') }}</dt>
+        <dd data-testid="summary-calmar-ratio">
+          {{ localize(summary.riskAdjustedReturn.calmarRatio) }}
+        </dd>
+      </div>
+      <p
+        class="backtest-summary-card__note backtest-summary-card__item--wide"
+        data-testid="summary-risk-adjusted-return-note"
+      >
+        {{ t('backtest.summaryCard.riskAdjustedReturnNote') }}
+      </p>
+    </template>
     <template v-if="summary.contract">
       <div class="backtest-summary-card__item">
         <dt>{{ t('backtest.summaryCard.tradingMode') }}</dt>

@@ -95,6 +95,20 @@ export class BacktestTradeStatistics {
   ) {}
 }
 
+/**
+ * Entity：風險調整後報酬三格，交易服務用完整、沒有抽樣的資金曲線算好的，原樣。
+ *
+ * `null` 是交易服務說的「不適用」——每日報酬不到兩個、沒有起伏、一天都沒跌、或從沒回落過。
+ * 它與零是兩件不同的事，所以在進 domain 的第一步就不能變成零。
+ */
+export class BacktestRiskAdjustedReturn {
+  constructor(
+    public readonly sharpeRatio: number | null,
+    public readonly sortinoRatio: number | null,
+    public readonly calmarRatio: number | null,
+  ) {}
+}
+
 /** Entity：資金曲線上的一點——那一根 K 線收盤之後，手上總共值多少。 */
 export class EquityPoint {
   constructor(
@@ -166,6 +180,9 @@ export class Backtest {
     /** 調參段與驗證段各自重演的結果；沒切分時兩個都是 `null`。 */
     public readonly inSample: Backtest | null = null,
     public readonly validation: Backtest | null = null,
+    /** 三格風險調整後報酬。比這一刀早的交易服務不說，那時就是三格都不適用。 */
+    public readonly riskAdjustedReturn: BacktestRiskAdjustedReturn
+      = new BacktestRiskAdjustedReturn(null, null, null),
   ) {}
 
   toDomain(): BacktestDomain {

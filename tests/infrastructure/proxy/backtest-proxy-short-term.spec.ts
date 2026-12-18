@@ -184,6 +184,55 @@ describe('BacktestProxy short-term replays', () => {
     expect(backtest.inSample?.tradeStatistics.profitFactor).toBe(2.5)
   })
 
+  it('讀出整段、調參段、驗證段各自的風險調整後報酬三格', async () => {
+    const ratios = (sharpeRatio: number, sortinoRatio: number | null, calmarRatio: number) => ({
+      summary: { ...resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z').summary, sharpeRatio, sortinoRatio, calmarRatio },
+    })
+    const backtest = await replayedRun(resultWire(
+      '2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z', {
+        ...ratios(1.5, 2.25, 3),
+        validationStartTime: '2026-01-21T00:00:00Z',
+        inSample: resultWire('2026-01-01T00:00:00Z', '2026-01-20T23:00:00Z', ratios(1.9, null, 4)),
+        validation: resultWire('2026-01-21T00:00:00Z', '2026-01-31T23:00:00Z', ratios(0.8, 1.1, -0.5)),
+      }))
+
+    expect(backtest.riskAdjustedReturn).toEqual({ sharpeRatio: 1.5, sortinoRatio: 2.25, calmarRatio: 3 })
+    expect(backtest.inSample?.riskAdjustedReturn).toEqual({ sharpeRatio: 1.9, sortinoRatio: null, calmarRatio: 4 })
+    expect(backtest.validation?.riskAdjustedReturn).toEqual({ sharpeRatio: 0.8, sortinoRatio: 1.1, calmarRatio: -0.5 })
+  })
+
+  it('合約重演的成績單也讀得出風險調整後報酬三格', async () => {
+    const wire = resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z')
+    const backtest = await replayedRun({
+      ...wire,
+      tradingMode: 'longShort',
+      leverage: '1',
+      summary: {
+        ...wire.summary,
+        sharpeRatio: 1.2,
+        sortinoRatio: null,
+        calmarRatio: 2.5,
+        liquidationExitCount: 0,
+        totalFundingFee: '0',
+        longTradeCount: 0,
+        longWinRate: null,
+        shortTradeCount: 0,
+        shortWinRate: null,
+        blockedOpeningCount: 0,
+        maintenanceMarginBasis: { kind: 'smallestTier', confirmedAt: null },
+      },
+    }, 'contractScript')
+
+    expect(backtest.riskAdjustedReturn).toEqual({ sharpeRatio: 1.2, sortinoRatio: null, calmarRatio: 2.5 })
+  })
+
+  it('比這一刀早存下的成績單沒有三格時，三格都讀成不適用', async () => {
+    const backtest = await replayedRun(resultWire('2026-01-01T00:00:00Z', '2026-01-31T23:00:00Z'))
+
+    expect(backtest.riskAdjustedReturn).toEqual({ sharpeRatio: null, sortinoRatio: null, calmarRatio: null })
+    expect(backtest.totalReturnRate).toBe(0.05)
+  })
+
   const contractTerms = () => new ContractBacktestTermsDomain(
     new ContractBacktestTermsDto(new Decimal(0), null))
   const everyReplay: readonly [string, (proxy: BacktestProxy) => Promise<unknown>][] = [

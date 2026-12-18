@@ -178,4 +178,11 @@ describe('BacktestSummaryCard 切成英文', () => {
     expect(wrapper.get('[data-testid="summary-short-trades"]').text()).toBe('0 / N/A')
     expect(wrapper.get('[data-testid="summary-maintenance-margin-basis"]').text()).toBe('Smallest tier')
   })
+
+  it('沒有風險調整後報酬那一組時不寫三格也不寫說明', () => {
+    const wrapper = mountCard(SUMMARY)
+
+    expect(wrapper.find('[data-testid="summary-sharpe-ratio"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="summary-risk-adjusted-return-note"]').exists()).toBe(false)
+  })
 })
