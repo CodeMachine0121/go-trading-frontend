@@ -45,6 +45,42 @@ scenarios.
 
 ---
 
+## Round 2 — PASS
+
+- Date: 2026-12-18
+- Reviewer: Gemini 4 Neon (Antigravity) — fresh context: yes
+- Reviewed: `88c8af13952ab6d125698590d34c64f9872d45b8..7df86153b0a7a0fcb18a364d2421270ee614adde` · working tree clean
+- Files reviewed: 12 (ignored: 3)
+- Scanners: builtin secret scan ran (0) · semgrep missing · osv-scanner missing · trivy missing · gitleaks missing · KEV data: fresh 2026-12-17
+- Ceiling: no external SAST or dependency scanner installed on PATH; 0 outside-diff candidates not reviewed
+- Actively exploited (KEV), anywhere in the repo: none (no dependency scanner installed)
+
+### Findings
+
+| ID | Grade | Tags | Location | Failing scenario | Status |
+|----|-------|------|----------|------------------|--------|
+| R2-1 | Nit | | app/components/organisms/ParameterSweepHeatmap.vue:64 | If `ParameterSweepHeatmap` stays mounted while its `matrix` prop changes reactively from an unsplit sweep (`['whole']`) to a split sweep (`['inSample', 'validation']`), `segment` falls back to `'inSample'` and renders the table, but the segment `<AppSelect>` still binds `:model-value="segmentKey"` (`'whole'`, which matches no `<option>`) instead of `segment.segment`, displaying a blank dropdown selection until changed (not hit via `BacktestRunDetailDialog` today because `AppModal` unmounts on close and `detail` resets to `null`) | open |
+
+Status values: `open` · `fixed in round {k}` · `dismissed (see Dismissals)` · `recorded` (Pre-existing).
+
+### Earlier findings re-checked this round
+
+| ID | Was | Now | Evidence |
+|----|-----|-----|----------|
+| R1-1 | open | fixed in round 2 | `app/domain/models/domains/parameter-sweep-field-options-domain.ts:48-54` adds `keepOffered(axes)`, wired via `BacktestService.keepOfferedParameterSweepAxes` and `BacktestApplication.keepOfferedParameterSweepAxes`; `StrategyScriptBacktestPane.vue:164-167` and `TradingStrategyBacktestPane.vue:137-140` watch `parameterSweepFieldOptions` and prune axes whose parameter, signal source, or contract field is no longer offered |
+| R1-2 | open | fixed in round 2 | `StrategyScriptBacktestPane.vue:194-195,220-224,238-240` and `TradingStrategyBacktestPane.vue:148-149,171-175,188-190` pass all 6 sweepable condition fields through `conditionNumber`, returning `new Decimal(0)` when `parameterSweepOverview.value.sweptFields.includes(field)` so disabled swept inputs bypass client validation and are omitted from the wire body |
+| R1-3 | open | fixed in round 2 | `app/infrastructure/proxy/backtest-run-wire.ts:64-67,131` accepts `parameterSweep: null` and maps both `undefined` and `null` to `null` |
+| R1-4 | open | fixed in round 2 | `app/components/organisms/ParameterSweepHeatmap.vue:21-22` falls back to `matrix.segments[0]!` when `segmentKey` is absent from the new matrix |
+
+### Spec gaps
+
+Business rules a finding revealed that the PRD does not state. Add them to `PRD.md` as
+scenarios.
+
+- none
+
+---
+
 ## Dismissals
 
 Human-only. A dismissed `Important` finding no longer blocks.
@@ -57,7 +93,7 @@ Human-only. A dismissed `Important` finding no longer blocks.
 
 ## Summary
 
-- Current verdict: BLOCKED (round 1 of max 3)
-- Open Important: R1-1, R1-2
+- Current verdict: PASS (round 2 of max 3)
+- Open Important: none
 - Security findings, all rounds: 0 found · 0 fixed · 0 dismissed
 - Pre-existing recorded: 0
