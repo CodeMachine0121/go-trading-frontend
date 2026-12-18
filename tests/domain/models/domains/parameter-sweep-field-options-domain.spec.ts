@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ParameterSweepFieldOptionsDomain } from '~/domain/models/domains/parameter-sweep-field-options-domain'
 import { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import { ParameterSweepFieldDomain } from '~/domain/models/domains/parameter-sweep-field-domain'
+import { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
+import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
 
 describe('ParameterSweepFieldOptionsDomain', () => {
   it.each([
@@ -52,5 +54,23 @@ describe('ParameterSweepFieldDomain 叫什麼', () => {
 
     expect(label.traditionalChinese).toBe(zh)
     expect(label.english).toBe(en)
+  })
+})
+
+describe('ParameterSweepFieldOptionsDomain 還掃得到的軸', () => {
+  const axisOf = (field: ParameterSweepField, name = '', source = '') =>
+    new ParameterSweepAxisDto(field, name, source, 'list', '', '', '', '1, 2')
+
+  it.each([
+    { name: '參數還在', axes: [axisOf('strategyScriptParameter', '均線週期', '趨勢')], kept: 1 },
+    { name: '參數被刪了', axes: [axisOf('strategyScriptParameter', '門檻', '趨勢')], kept: 0 },
+    { name: '信號來源改了名字', axes: [axisOf('strategyScriptParameter', '均線週期', '動能')], kept: 0 },
+    { name: '現貨沒有槓桿', axes: [axisOf('leverage'), axisOf('stopLossPercentage')], kept: 1 },
+  ])('$name', ({ axes, kept }) => {
+    const offered = new ParameterSweepFieldOptionsDomain(false, [
+      new ParameterSweepScriptParameterDto('均線週期', '趨勢'),
+    ]).keepOffered(axes)
+
+    expect(offered).toHaveLength(kept)
   })
 })

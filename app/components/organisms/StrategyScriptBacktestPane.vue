@@ -154,8 +154,16 @@ const parameterSweepAxes = ref<readonly ParameterSweepAxisDto[]>([])
 const parameterSweepOverview = computed(
   () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
 // 能掃哪幾格跟著工作區宣告的參數走：多宣告一個，選單就多一項。
+const sweepableParameters = computed(
+  () => parameters.map(parameter => new ParameterSweepScriptParameterDto(parameter.name)))
 const parameterSweepFieldOptions = computed(() => backtestApplication.listParameterSweepFieldOptions(
-  replaysOnContractAccount, parameters.map(parameter => new ParameterSweepScriptParameterDto(parameter.name))))
+  replaysOnContractAccount, sweepableParameters.value))
+// 換了一支策略腳本、刪了一個參數，指著已經不在的東西的那一軸就一起拿掉：
+// 留著它只會是一個空白的選單，與一個交易服務一定會拒絕的請求。
+watch(parameterSweepFieldOptions, () => {
+  parameterSweepAxes.value = backtestApplication.keepOfferedParameterSweepAxes(
+    replaysOnContractAccount, sweepableParameters.value, parameterSweepAxes.value)
+})
 
 /**
  * 這一次還什麼都沒說：沒跑過、沒在跑、也沒有任何一則提示。

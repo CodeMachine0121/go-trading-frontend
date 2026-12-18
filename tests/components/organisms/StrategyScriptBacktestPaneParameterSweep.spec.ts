@@ -250,3 +250,49 @@ describe('StrategyScriptBacktestPane 合約的參數掃描', () => {
     expect(vi.mocked(proxy.submitContractBacktest).mock.calls[0]![0].parameterSweep!.cellCount()).toBe(4)
   })
 })
+
+describe('StrategyScriptBacktestPane 掃描軸跟著能掃的參數走', () => {
+  /** 掃「均線週期」10..30，再掃止損距離 1、2。 */
+  async function sweepMovingAverageAndStopLoss(wrapper: Pane) {
+    await fillTwoAxes(wrapper)
+    expect(wrapper.findAll('[data-testid="parameter-sweep-axis"]')).toHaveLength(2)
+  }
+
+  it('換成一支沒有「均線週期」的策略腳本：那一軸拿掉，止損那一軸留著', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+    await sweepMovingAverageAndStopLoss(wrapper)
+
+    await wrapper.setProps({ parameters: [new StrategyScriptParameterDto('門檻', 'number', 1)], workspaceGeneration: 1 })
+
+    expect(wrapper.findAll('[data-testid="parameter-sweep-axis"]')).toHaveLength(1)
+    await submit(wrapper)
+    const sweep = vi.mocked(proxy.submitBacktest).mock.calls[0]![0].parameterSweep!
+    expect(sweep.axes.map(sweptAxis => sweptAxis.field)).toEqual(['stopLossPercentage'])
+  })
+
+  it('刪掉「均線週期」這個參數：那一軸拿掉；只剩它一軸時送出鍵回到「執行回測」', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+    await addAxis(wrapper)
+    await fillRange(wrapper, 0, MOVING_AVERAGE_OPTION, '10', '30', '10')
+
+    await wrapper.setProps({ parameters: [] })
+
+    expect(wrapper.find('[data-testid="parameter-sweep-axis"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-backtest-button"]').text()).toBe('執行回測')
+    await submit(wrapper)
+    expect(vi.mocked(proxy.submitBacktest).mock.calls[0]![0].parameterSweep).toBeNull()
+  })
+
+  it('換成另一支也宣告「均線週期」的策略腳本：那一軸留著', async () => {
+    const wrapper = mountPane(buildProxy())
+    await sweepMovingAverageAndStopLoss(wrapper)
+
+    await wrapper.setProps({
+      parameters: [new StrategyScriptParameterDto('均線週期', 'lookbackCount', 50)], workspaceGeneration: 1,
+    })
+
+    expect(wrapper.findAll('[data-testid="parameter-sweep-axis"]')).toHaveLength(2)
+  })
+})

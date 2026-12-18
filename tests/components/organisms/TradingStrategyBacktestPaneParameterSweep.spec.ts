@@ -102,3 +102,34 @@ describe('TradingStrategyBacktestPane 參數掃描', () => {
     expect(vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0].parameterSweep).toBeNull()
   })
 })
+
+describe('TradingStrategyBacktestPane 掃描軸跟著改存的交易策略走', () => {
+  it('信號來源「趨勢」改名成「動能」並存檔：掃它的那一軸拿掉，送出去沒有參數掃描', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+    await sweepTrendMovingAverage(wrapper)
+
+    await wrapper.setProps({
+      sweepableParameters: [new ParameterSweepScriptParameterDto('均線週期', '動能')], savedGeneration: 1,
+    })
+
+    expect(wrapper.find('[data-testid="parameter-sweep-axis"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="run-backtest-button"]').text()).toBe('執行回測')
+    await fillSymbolAndRun(wrapper)
+    expect(vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0].parameterSweep).toBeNull()
+  })
+
+  it('改存後「趨勢 · 均線週期」還在：那一軸留著', async () => {
+    const wrapper = mountPane(buildProxy())
+    await sweepTrendMovingAverage(wrapper)
+
+    await wrapper.setProps({
+      sweepableParameters: [
+        new ParameterSweepScriptParameterDto('均線週期', '趨勢'), new ParameterSweepScriptParameterDto('門檻', '動能'),
+      ],
+      savedGeneration: 1,
+    })
+
+    expect(wrapper.findAll('[data-testid="parameter-sweep-axis"]')).toHaveLength(1)
+  })
+})

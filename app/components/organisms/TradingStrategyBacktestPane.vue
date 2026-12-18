@@ -131,6 +131,12 @@ const parameterSweepOverview = computed(
   () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
 const parameterSweepFieldOptions = computed(() => backtestApplication.listParameterSweepFieldOptions(
   replaysOnContractAccount, sweepableParameters))
+// 交易策略改存後拿掉或改名了一個信號來源或參數，指著已經不在的東西的那一軸就一起拿掉：
+// 留著它只會是一個空白的選單，與一個交易服務一定會拒絕的請求。
+watch(parameterSweepFieldOptions, () => {
+  parameterSweepAxes.value = backtestApplication.keepOfferedParameterSweepAxes(
+    replaysOnContractAccount, sweepableParameters, parameterSweepAxes.value)
+})
 
 // 規則被改存過之後，上一次那次重演說的就是上一版了。
 watch(() => savedGeneration, () => backtestRun.clear())

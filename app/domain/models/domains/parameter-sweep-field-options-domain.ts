@@ -1,4 +1,5 @@
 import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
 import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
 import { ParameterSweepFieldDomain } from '~/domain/models/domains/parameter-sweep-field-domain'
@@ -38,5 +39,17 @@ export class ParameterSweepFieldOptionsDomain {
         parameter.name,
         parameter.signalSourceLabel)),
     ]
+  }
+
+  /**
+   * 這幾軸裡還掃得到的那幾軸，照原來的順序。換了一支策略腳本、刪了一個參數、
+   * 或交易策略改存後信號來源換了名字，指著舊東西的那一軸就沒有東西可掃了。
+   */
+  keepOffered(axes: readonly ParameterSweepAxisDto[]): ParameterSweepAxisDto[] {
+    const options = this.toOptionDtos()
+
+    return axes.filter(axis => options.some(option => option.field === axis.field
+      && option.strategyScriptParameterName === axis.strategyScriptParameterName
+      && option.signalSourceLabel === axis.signalSourceLabel))
   }
 }

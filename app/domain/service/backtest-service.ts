@@ -33,6 +33,7 @@ import { MarketDataKindDomain } from '~/domain/models/domains/market-data-kind-d
 import type { FillTimingOptionDto } from '~/domain/models/dto/fill-timing-option-dto'
 import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import { FILL_TIMINGS } from '~/domain/models/vo/fill-timing-vo'
+import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
 import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
 import type { ParameterSweepOverviewDto } from '~/domain/models/dto/parameter-sweep-overview-dto'
 import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
@@ -198,6 +199,15 @@ export class BacktestService {
     replaysOnContractAccount: boolean, scriptParameters: readonly ParameterSweepScriptParameterDto[],
   ): ParameterSweepFieldOptionDto[] {
     return new ParameterSweepFieldOptionsDomain(replaysOnContractAccount, scriptParameters).toOptionDtos()
+  }
+
+  /** 只留下這一次還掃得到的那幾軸：指著已經不在的參數或信號來源的那一軸拿掉。 */
+  keepOfferedParameterSweepAxes(
+    replaysOnContractAccount: boolean,
+    scriptParameters: readonly ParameterSweepScriptParameterDto[],
+    axes: readonly ParameterSweepAxisDto[],
+  ): ParameterSweepAxisDto[] {
+    return new ParameterSweepFieldOptionsDomain(replaysOnContractAccount, scriptParameters).keepOffered(axes)
   }
 
   /** 填軸時的即時說明：共幾格、還能不能加一軸、哪幾格條件改由掃描決定。 */
