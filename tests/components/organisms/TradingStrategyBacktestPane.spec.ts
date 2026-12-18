@@ -349,3 +349,60 @@ describe('TradingStrategyBacktestPane 這一次要不要模擬出場', () => {
       .get('[data-testid="field-error"]').text()).toContain('止盈距離不得為負')
   })
 })
+
+describe('TradingStrategyBacktestPane 這一次成交偏多少', () => {
+  it('滑點那一格的標題與說明與重演一支策略腳本一字不差', () => {
+    const wrapper = mountPane(buildProxy())
+
+    const slippageField = wrapper.get('.backtest-condition-fields__slippage')
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
+    expect(slippageField.text()).toContain('滑點（%）')
+    expect(slippageField.text()).toContain('留白就不計。每一次成交往不利的方向偏這麼多')
+  })
+
+  it('交易服務指名滑點時，那句話落在滑點那一格旁邊', async () => {
+    const proxy = buildProxy({
+      submitTradingStrategyBacktest: vi.fn().mockRejectedValue(
+        new BacktestFieldError('slippage', new UntranslatedTextVo('backtest validation failed: 滑點不得為負'))),
+    })
+    const wrapper = mountPane(proxy)
+
+    await fillSymbolAndRun(wrapper)
+
+    expect(wrapper.get('.backtest-condition-fields__slippage').get('[data-testid="field-error"]').text())
+      .toBe('backtest validation failed: 滑點不得為負')
+  })
+
+  it('滑點在這一邊也是同一格，填了就送出去', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('1')
+    await fillSymbolAndRun(wrapper)
+
+    const request = vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.toString()).toBe('1')
+  })
+
+  it('這一邊的滑點填錯也不送出，句子一字不差', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('-1')
+    await fillSymbolAndRun(wrapper)
+
+    expect(proxy.submitTradingStrategyBacktest).not.toHaveBeenCalled()
+    expect(wrapper.get('.backtest-condition-fields__slippage').get('[data-testid="field-error"]').text())
+      .toBe('滑點不得為負——負的滑點等於每一筆都成交得比市價好')
+  })
+
+  it('預設留白，留白就是不計', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await fillSymbolAndRun(wrapper)
+
+    const request = vi.mocked(proxy.submitTradingStrategyBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.isZero()).toBe(true)
+  })
+})

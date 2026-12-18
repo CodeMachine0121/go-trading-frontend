@@ -5,11 +5,12 @@ import { BacktestInitialCapitalDomain } from '~/domain/models/domains/backtest-i
 import { PositionSizingDomain } from '~/domain/models/domains/position-sizing-domain'
 import { BacktestExitLevelsDomain } from '~/domain/models/domains/backtest-exit-levels-domain'
 import { BacktestTransactionCostsDomain } from '~/domain/models/domains/backtest-transaction-costs-domain'
+import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
 import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-validation-start-domain'
 
 /**
  * Domain Model：**兩種重演共有的那幾件事**——哪一段期間、一開始多少錢、每次押多少、
- * 停在哪裡、付多少——以及它們送不送得出去。
+ * 停在哪裡、付多少、成交偏多少——以及它們送不送得出去。
  *
  * 它存在的理由是一件觀察得到的事：這幾組規則在兩個請求模型裡**一字不差地寫了兩遍**。
  * 它們一組一組長出來，而每一刀都在兩個地方各加四行、各加一個 import。
@@ -52,5 +53,8 @@ export class BacktestConditionsDomain {
 
     new BacktestTransactionCostsDomain(
       this.requestDto.entryCostPercentage, this.requestDto.exitCostPercentage).validate()
+
+    // 緊接在交易成本之後：一個改「成交在什麼價位」、一個改「成交之後付多少」，畫面上也併排。
+    new BacktestSlippageDomain(this.requestDto.slippagePercentage).validate()
   }
 }

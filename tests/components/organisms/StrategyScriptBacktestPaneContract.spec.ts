@@ -62,12 +62,12 @@ async function submit(wrapper: ReturnType<typeof mountPane>) {
 }
 
 describe('StrategyScriptBacktestPane 在合約帳戶上重演', () => {
-  it('現貨的回測沒有槓桿、交易模式、滑點三格，仍是那句只做現貨', () => {
+  it('現貨的回測沒有槓桿與交易模式兩格、有滑點那一格，仍是那句只做現貨', () => {
     const wrapper = mountPane(buildProxy(), false)
 
     expect(wrapper.find('[data-testid="backtest-leverage-input"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="backtest-contract-trading-mode-select"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="backtest-slippage-input"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
     expect(wrapper.get('[data-testid="backtest-trading-mode-note"]').text()).toContain('只做現貨')
   })
 
@@ -81,10 +81,10 @@ describe('StrategyScriptBacktestPane 在合約帳戶上重演', () => {
     await submit(wrapper)
 
     expect(proxy.submitBacktest).not.toHaveBeenCalled()
-    const termsDomain = vi.mocked(proxy.submitContractBacktest).mock.calls[0]![1]
+    const [requestDomain, termsDomain] = vi.mocked(proxy.submitContractBacktest).mock.calls[0]!
     expect(termsDomain.leverage.toString()).toBe('5')
     expect(termsDomain.tradingMode).toBe('longOnly')
-    expect(termsDomain.slippagePercentage.toString()).toBe('0.1')
+    expect(requestDomain.slippagePercentage.toString()).toBe('0.1')
   })
 
   it('合約策略腳本頁送出後說出輪次編號，列表最上面多一筆排隊中，鍵又按得下去', async () => {
@@ -108,9 +108,9 @@ describe('StrategyScriptBacktestPane 在合約帳戶上重演', () => {
 
     await submit(wrapper)
 
-    const termsDomain = vi.mocked(proxy.submitContractBacktest).mock.calls[0]![1]
+    const [requestDomain, termsDomain] = vi.mocked(proxy.submitContractBacktest).mock.calls[0]!
     expect(termsDomain.leverageIsSet).toBe(false)
-    expect(termsDomain.slippageIsSet).toBe(false)
+    expect(requestDomain.slippagePercentage.isZero()).toBe(true)
     expect(termsDomain.tradingMode).toBe('longShort')
   })
 

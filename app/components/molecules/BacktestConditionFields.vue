@@ -72,7 +72,7 @@ const {
    */
   aggregationIntervalNote?: string | null
   /**
-   * 這一次是在合約帳戶上重演：標的從合約標的清單挑，多問槓桿、交易模式與滑點，
+   * 這一次是在合約帳戶上重演：標的從合約標的清單挑，多問槓桿與交易模式，
    * 「只做現貨」那一句換成合約重演怎麼算。
    */
   replaysOnContractAccount?: boolean
@@ -319,20 +319,6 @@ const { localize } = useLocalizedText()
         </AppSelect>
       </FormField>
 
-      <FormField
-        :label="t('backtest.conditionFields.slippage')"
-        :hint="t('backtest.conditionFields.slippageHint')"
-        :error-message="slippageError"
-      >
-        <AppInput
-          v-model="slippagePercentage"
-          type="number"
-          inputmode="decimal"
-          :invalid="Boolean(slippageError)"
-          data-testid="backtest-slippage-input"
-        />
-      </FormField>
-
       <p
         class="backtest-condition-fields__note backtest-condition-fields__trading-mode"
         data-testid="backtest-contract-account-note"
@@ -418,6 +404,22 @@ const { localize } = useLocalizedText()
           />
         </label>
       </div>
+    </FormField>
+
+    <!-- 滑點緊接在交易成本之後：現貨與合約重演共有的一格，一個改成交在什麼價位、一個改成交之後付多少。 -->
+    <FormField
+      :label="t('backtest.conditionFields.slippage')"
+      class="backtest-condition-fields__slippage"
+      :hint="t('backtest.conditionFields.slippageHint')"
+      :error-message="slippageError"
+    >
+      <AppInput
+        v-model="slippagePercentage"
+        type="number"
+        inputmode="decimal"
+        :invalid="Boolean(slippageError)"
+        data-testid="backtest-slippage-input"
+      />
     </FormField>
 
     <AppButton

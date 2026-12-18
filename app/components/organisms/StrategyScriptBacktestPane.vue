@@ -169,9 +169,8 @@ watch(() => workspaceGeneration, () => backtestRun.clear())
 async function runBacktest() {
   if (replaysOnContractAccount) {
     await backtestRun.runContract(buildRequest, () => new ContractBacktestTermsDto(
-      // 留白是零，而零就是「沒說」：一倍、不計滑點。
+      // 留白是零，而零就是「沒說」：一倍。
       new Decimal(leverage.value === '' ? 0 : leverage.value),
-      new Decimal(slippagePercentage.value === '' ? 0 : slippagePercentage.value),
       tradingMode.value as ContractTradingMode,
     ))
 
@@ -201,6 +200,8 @@ function buildRequest(): BacktestRequestDto {
     // 兩個費率與上面兩格同一條規則：留白讀成零，而零就是「這一側不收費」。
     new Decimal(entryCostPercentage.value === '' ? 0 : entryCostPercentage.value),
     new Decimal(exitCostPercentage.value === '' ? 0 : exitCostPercentage.value),
+    // 滑點同一條規則：留白讀成零，而零就是「不計」。現貨與合約都送這一格。
+    new Decimal(slippagePercentage.value === '' ? 0 : slippagePercentage.value),
     strategyScriptId,
     fillTiming.value as FillTiming,
     // 留白就是不切分；填了就照使用者的時區讀成那一刻。

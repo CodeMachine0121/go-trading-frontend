@@ -43,6 +43,8 @@ export class BacktestRequestDomain {
   readonly takeProfitPercentage: Decimal
   readonly entryCostPercentage: Decimal
   readonly exitCostPercentage: Decimal
+  /** 每一次成交往不利方向偏幾個百分點；零即不計。 */
+  readonly slippagePercentage: Decimal
   /** 信號在哪一個價格成交。 */
   readonly fillTiming: FillTimingDomain
   /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
@@ -102,6 +104,7 @@ export class BacktestRequestDomain {
     this.takeProfitPercentage = backtestRequestDto.takeProfitPercentage
     this.entryCostPercentage = backtestRequestDto.entryCostPercentage
     this.exitCostPercentage = backtestRequestDto.exitCostPercentage
+    this.slippagePercentage = backtestRequestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(backtestRequestDto.fillTiming)
     this.validationStartTime = backtestRequestDto.validationStartTime
 

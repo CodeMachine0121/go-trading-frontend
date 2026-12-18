@@ -17,24 +17,21 @@ const BASE_URL = 'http://localhost:8080'
 const START_TIME = new Date('2026-08-06T00:00:00Z')
 const END_TIME = new Date('2026-09-04T23:59:59Z')
 
-function scriptRequest(): BacktestRequestDomain {
+function scriptRequest(slippagePercentage = '0'): BacktestRequestDomain {
   return new BacktestRequestDomain(new BacktestRequestDto(
     'BTCUSDT', '1h', START_TIME, END_TIME, 'return indicator.Buy', 'signal', [],
     new Decimal('10000'), 'allIn', new Decimal(0),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0)))
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(slippagePercentage)))
 }
 
-function tradingStrategyRequest(): TradingStrategyBacktestRequestDomain {
+function tradingStrategyRequest(slippagePercentage = '0'): TradingStrategyBacktestRequestDomain {
   return new TradingStrategyBacktestRequestDomain(new TradingStrategyBacktestRequestDto(
     7, 'BTCUSDT', START_TIME, END_TIME, new Decimal('10000'), 'allIn', new Decimal(0),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0)))
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(slippagePercentage)))
 }
 
-function termsOf(
-  leverage: string, slippagePercentage: string, tradingMode: ContractTradingMode | null,
-): ContractBacktestTermsDomain {
-  return new ContractBacktestTermsDomain(new ContractBacktestTermsDto(
-    new Decimal(leverage), new Decimal(slippagePercentage), tradingMode))
+function termsOf(leverage: string, tradingMode: ContractTradingMode | null): ContractBacktestTermsDomain {
+  return new ContractBacktestTermsDomain(new ContractBacktestTermsDto(new Decimal(leverage), tradingMode))
 }
 
 /** 一次合約重演回來的樣子：一筆被強平的五倍空單。 */
@@ -108,7 +105,7 @@ describe('BacktestProxy 的合約重演', () => {
     vi.stubGlobal('$fetch', fetchMock)
 
     await new BacktestProxy(BASE_URL, signedInSessionStorage())
-      .submitContractBacktest(scriptRequest(), termsOf('5', '0.1', 'longOnly'))
+      .submitContractBacktest(scriptRequest('0.1'), termsOf('5', 'longOnly'))
 
     expect(fetchMock).toHaveBeenCalledWith(
       `${BASE_URL}/contract-backtests`,
@@ -129,7 +126,7 @@ describe('BacktestProxy 的合約重演', () => {
     vi.stubGlobal('$fetch', fetchMock)
 
     await new BacktestProxy(BASE_URL, signedInSessionStorage())
-      .submitContractBacktest(scriptRequest(), termsOf('0', '0', 'longShort'))
+      .submitContractBacktest(scriptRequest(), termsOf('0', 'longShort'))
 
     const body = fetchMock.mock.calls[0]![1].body
     expect(body).not.toHaveProperty('leverage')
@@ -142,13 +139,23 @@ describe('BacktestProxy 的合約重演', () => {
     vi.stubGlobal('$fetch', fetchMock)
 
     await new BacktestProxy(BASE_URL, signedInSessionStorage())
-      .submitContractTradingStrategyBacktest(tradingStrategyRequest(), termsOf('3', '0', 'shortOnly'))
+      .submitContractTradingStrategyBacktest(tradingStrategyRequest(), termsOf('3', 'shortOnly'))
 
     expect(fetchMock.mock.calls[0]![0]).toBe(`${BASE_URL}/trading-strategies/7/contract-backtests`)
     const body = fetchMock.mock.calls[0]![1].body
     expect(body.leverage).toBe('3')
     expect(body.tradingMode).toBe('shortOnly')
     expect(body).not.toHaveProperty('aggregationInterval')
+  })
+
+  it('一份合約交易策略的滑點與現貨同一格送出', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(queuedRunWire())
+    vi.stubGlobal('$fetch', fetchMock)
+
+    await new BacktestProxy(BASE_URL, signedInSessionStorage())
+      .submitContractTradingStrategyBacktest(tradingStrategyRequest('0.05'), termsOf('3', 'shortOnly'))
+
+    expect(fetchMock.mock.calls[0]![1].body.slippagePercentage).toBe('0.05')
   })
 
   it('合約那幾格讀進領域：保證金、槓桿、數量、資金費用與強平', async () => {
@@ -180,7 +187,7 @@ describe('BacktestProxy 的合約重演', () => {
     })))
 
     const failure = await new BacktestProxy(BASE_URL, signedInSessionStorage())
-      .submitContractBacktest(scriptRequest(), termsOf('5', '0', 'longShort'))
+      .submitContractBacktest(scriptRequest(), termsOf('5', 'longShort'))
       .catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(BacktestFieldError)
@@ -195,7 +202,7 @@ describe('BacktestProxy 的合約重演', () => {
     })))
 
     const failure = await new BacktestProxy(BASE_URL, signedInSessionStorage())
-      .submitContractTradingStrategyBacktest(tradingStrategyRequest(), termsOf('3', '0', 'longOnly'))
+      .submitContractTradingStrategyBacktest(tradingStrategyRequest(), termsOf('3', 'longOnly'))
       .catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(BacktestFieldError)

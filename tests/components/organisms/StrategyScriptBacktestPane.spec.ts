@@ -693,3 +693,63 @@ describe('StrategyScriptBacktestPane 切成英文', () => {
       .toBe('Stop-loss distance cannot be negative')
   })
 })
+
+describe('StrategyScriptBacktestPane 這一次成交偏多少', () => {
+  it('現貨也有滑點那一格，標題與說明與合約那一格一字不差', () => {
+    const wrapper = mountPane(buildProxy())
+
+    const slippageField = wrapper.get('.backtest-condition-fields__slippage')
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
+    expect(slippageField.text()).toContain('滑點（%）')
+    expect(slippageField.text()).toContain('留白就不計。每一次成交往不利的方向偏這麼多')
+  })
+
+  it('滑點填了就送出去', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('1')
+    await submitBacktest(wrapper)
+
+    const request = vi.mocked(proxy.submitBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.toString()).toBe('1')
+  })
+
+  it('預設留白，而留白就是不計', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    expect(wrapper.get<HTMLInputElement>('[data-testid="backtest-slippage-input"]').element.value).toBe('')
+
+    await submitBacktest(wrapper)
+
+    const request = vi.mocked(proxy.submitBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.isZero()).toBe(true)
+  })
+
+  it.each([
+    { value: '-1', message: '滑點不得為負——負的滑點等於每一筆都成交得比市價好' },
+    { value: '101', message: '滑點不得超過 100%——那會讓賣出的成交價變成負數' },
+  ])('填 $value 就不送出，那句話與合約重演一字不差、留在滑點那一格旁邊', async ({ value, message }) => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue(value)
+    await submitBacktest(wrapper)
+
+    expect(proxy.submitBacktest).not.toHaveBeenCalled()
+    expect(wrapper.get('.backtest-condition-fields__slippage').get('[data-testid="field-error"]').text())
+      .toBe(message)
+  })
+
+  it('正好 100 送得出去——進場價是收盤價的兩倍，荒謬但算得出來', async () => {
+    const proxy = buildProxy()
+    const wrapper = mountPane(proxy)
+
+    await wrapper.get('[data-testid="backtest-slippage-input"]').setValue('100')
+    await submitBacktest(wrapper)
+
+    const request = vi.mocked(proxy.submitBacktest).mock.calls[0]![0]
+    expect(request.slippagePercentage.toString()).toBe('100')
+  })
+})

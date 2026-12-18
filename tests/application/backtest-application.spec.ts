@@ -77,7 +77,7 @@ function backtestRequest(overrides: Partial<{
     overrides.initialCapital ?? new Decimal('10000'),
     overrides.positionSizingMode ?? 'allIn',
     overrides.positionSizingValue ?? new Decimal('50'),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
     overrides.strategyScriptId)
 }
 
@@ -324,7 +324,7 @@ describe('BacktestApplication 重演一整份交易策略', () => {
       overrides.endTime ?? END_TIME,
       overrides.initialCapital ?? new Decimal('10000'),
       'percentage',
-      new Decimal('50'), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0))
+      new Decimal('50'), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0))
   }
 
   it('送出就拿到那一筆輪次，記著它是一份交易策略的回測', async () => {

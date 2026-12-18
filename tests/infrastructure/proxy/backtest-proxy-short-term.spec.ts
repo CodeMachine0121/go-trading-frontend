@@ -24,14 +24,14 @@ function scriptRequestOf(fillTiming: FillTiming, validationStartTime: Date | nul
   return new BacktestRequestDomain(new BacktestRequestDto(
     'BTCUSDT', '1h', START_TIME, END_TIME, 'return indicator.Buy', 'signal', [],
     new Decimal('10000'), 'allIn', new Decimal('0'),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0),
     undefined, fillTiming, validationStartTime))
 }
 
 function strategyRequestOf(fillTiming: FillTiming, validationStartTime: Date | null) {
   return new TradingStrategyBacktestRequestDomain(new TradingStrategyBacktestRequestDto(
     7, 'BTCUSDT', START_TIME, END_TIME, new Decimal('10000'), 'allIn', new Decimal('0'),
-    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), fillTiming, validationStartTime))
+    new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0), fillTiming, validationStartTime))
 }
 
 function resultWire(startTime: string, endTime: string, extra: Record<string, unknown> = {}) {
@@ -185,7 +185,7 @@ describe('BacktestProxy short-term replays', () => {
   })
 
   const contractTerms = () => new ContractBacktestTermsDomain(
-    new ContractBacktestTermsDto(new Decimal(0), new Decimal(0), null))
+    new ContractBacktestTermsDto(new Decimal(0), null))
   const everyReplay: readonly [string, (proxy: BacktestProxy) => Promise<unknown>][] = [
     ['現貨策略腳本', proxy => proxy.submitBacktest(scriptRequestOf('close', null))],
     ['現貨交易策略', proxy => proxy.submitTradingStrategyBacktest(strategyRequestOf('close', null))],

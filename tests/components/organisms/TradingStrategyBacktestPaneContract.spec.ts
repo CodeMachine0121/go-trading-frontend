@@ -55,7 +55,7 @@ describe('TradingStrategyBacktestPane 重演一份合約交易策略', () => {
     expect(wrapper.find('[data-testid="contract-symbol-select"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="symbol-select"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="backtest-leverage-input"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="backtest-slippage-input"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
     const modeSelect = wrapper.get('[data-testid="backtest-contract-trading-mode-select"]')
     expect((modeSelect.element as HTMLSelectElement).value).toBe('longShort')
   })
@@ -90,7 +90,7 @@ describe('TradingStrategyBacktestPane 重演一份合約交易策略', () => {
     const [requestDomain, termsDomain] = vi.mocked(proxy.submitContractTradingStrategyBacktest).mock.calls[0]!
     expect(requestDomain.tradingStrategyId).toBe(7)
     expect(termsDomain.leverage.toString()).toBe('3')
-    expect(termsDomain.slippagePercentage.toString()).toBe('0.05')
+    expect(requestDomain.slippagePercentage.toString()).toBe('0.05')
     expect(termsDomain.tradingMode).toBe('longShort')
   })
 

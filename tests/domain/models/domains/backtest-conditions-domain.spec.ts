@@ -20,6 +20,7 @@ function conditions(overrides: Partial<{
   positionSizingValue: Decimal
   stopLossPercentage: Decimal
   entryCostPercentage: Decimal
+  slippagePercentage: Decimal
 }> = {}) {
   return new BacktestConditionsDomain(new TradingStrategyBacktestRequestDto(
     7,
@@ -33,6 +34,7 @@ function conditions(overrides: Partial<{
     new Decimal(0),
     overrides.entryCostPercentage ?? new Decimal(0),
     new Decimal(0),
+    overrides.slippagePercentage ?? new Decimal(0),
   ))
 }
 
@@ -47,6 +49,7 @@ describe('BacktestConditionsDomain', () => {
     ['每次押多少', { positionSizingValue: new Decimal('150') }, 'positionSizingValue'],
     ['出場價位', { stopLossPercentage: new Decimal('-1') }, 'exitLevels'],
     ['交易成本', { entryCostPercentage: new Decimal('-1') }, 'transactionCosts'],
+    ['滑點', { slippagePercentage: new Decimal('-1') }, 'slippage'],
   ])('%s 講不通時，指向的是那一組', (_name, broken, expectedField) => {
     // 五組全部由這裡問過一遍——兩個請求模型不再各自排一次順序，
     // 所以第六組加進來時，兩邊自動都問得到。

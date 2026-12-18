@@ -100,7 +100,7 @@ describe('合約策略腳本的工作區', () => {
     expect(wrapper.find('[data-testid="run-backtest-button"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="backtest-leverage-input"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="backtest-contract-trading-mode-select"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="backtest-slippage-input"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="backtest-slippage-input"]')).toHaveLength(1)
     expect(wrapper.find('[data-testid="backtest-trading-mode-note"]').exists()).toBe(false)
   })
 

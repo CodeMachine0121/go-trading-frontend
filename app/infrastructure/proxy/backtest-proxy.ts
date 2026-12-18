@@ -11,6 +11,7 @@ import { IndicatorScriptFailedError } from '~/domain/errors/indicator-script-fai
 import { StrategyScriptParameterNotDeclaredError } from '~/domain/errors/strategy-script-parameter-not-declared-error'
 import { ExitDistanceDomain } from '~/domain/models/domains/exit-distance-domain'
 import { TransactionCostRateDomain } from '~/domain/models/domains/transaction-cost-rate-domain'
+import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
 import type { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import { BacktestTimeAllowanceSpentError } from '~/domain/errors/backtest-time-allowance-spent-error'
@@ -75,18 +76,25 @@ function transactionCostsBody(
 }
 
 /**
+ * 滑點真的填了才上線——規則與交易成本同一條：留白後端讀成不計，不送它，
+ * 那個讀法在線上就是字面的意思。現貨與合約重演都從這裡送，只送一次。
+ */
+function slippageBody(slippagePercentage: Decimal): Record<string, string> {
+  return new BacktestSlippageDomain(slippagePercentage).isSet
+    ? { slippagePercentage: slippagePercentage.toString() }
+    : {}
+}
+
+/**
  * 合約重演多問的那幾格裡真的填了的那幾格。
  *
- * 規則與出場價位、交易成本同一條——**留白的不上線**：槓桿留白後端讀成一倍、滑點留白讀成不計，
+ * 規則與出場價位、交易成本同一條——**留白的不上線**：槓桿留白後端讀成一倍，
  * 不送它，那個讀法在線上就是字面的意思。交易模式是每一次重演自己說的——
  * 重演一支腳本與重演一份交易策略都一樣（交易策略不帶交易模式）。
  */
 function contractTermsBody(termsDomain: ContractBacktestTermsDomain): Record<string, string> {
   return {
     ...(termsDomain.leverageIsSet ? { leverage: termsDomain.leverage.toString() } : {}),
-    ...(termsDomain.slippageIsSet
-      ? { slippagePercentage: termsDomain.slippagePercentage.toString() }
-      : {}),
     ...(termsDomain.tradingMode === null ? {} : { tradingMode: termsDomain.tradingMode }),
   }
 }
@@ -192,6 +200,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
       ...transactionCostsBody(
         backtestRequestDomain.entryCostPercentage,
         backtestRequestDomain.exitCostPercentage),
+      ...slippageBody(backtestRequestDomain.slippagePercentage),
       ...replayTimingBody(backtestRequestDomain.fillTiming, backtestRequestDomain.validationStartTime),
       // 指名一支策略腳本時**只送識別碼**，與指標計算同一條規則：算式與旋鈕宣告都在那一支身上，
       // 再送一份只會多出一個可能與它不一致的答案——而從市集加入的那些根本沒有算式可以送。
@@ -272,9 +281,10 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
         requestDomain.stopLossPercentage, requestDomain.takeProfitPercentage),
       ...transactionCostsBody(
         requestDomain.entryCostPercentage, requestDomain.exitCostPercentage),
+      ...slippageBody(requestDomain.slippagePercentage),
       ...replayTimingBody(requestDomain.fillTiming, requestDomain.validationStartTime),
-      // 借錢、滑點與交易模式不在這一份裡：現貨重演不收它們，
-      // 合約重演的那三格由 contractTermsBody 另外補上。
+      // 借錢與交易模式不在這一份裡：現貨重演不收它們，
+      // 合約重演的那兩格由 contractTermsBody 另外補上。
     }
   }
 
