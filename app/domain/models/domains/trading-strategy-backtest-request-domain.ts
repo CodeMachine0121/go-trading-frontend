@@ -6,6 +6,7 @@ import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-condi
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * Domain Model：一次交易策略回測的請求，建構當下即驗證。
@@ -39,10 +40,12 @@ export class TradingStrategyBacktestRequestDomain {
   readonly slippagePercentage: Decimal
   /** 信號在哪一個價格成交。 */
   readonly fillTiming: FillTimingDomain
-  /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
+  /** 切出調參段與驗證段的那一刻；`null` 即不切分。滾動驗證開著時一律是 `null`——窗格自己切。 */
   readonly validationStartTime: Date | null
   /** 一到兩個掃描軸；`null` 就是只跑這一組條件。 */
   readonly parameterSweep: ParameterSweepDomain | null
+  /** 參數掃描底下的滾動驗證；`null` 就是不做。 */
+  readonly walkForwardValidation: WalkForwardValidationDomain | null
 
   constructor(requestDto: TradingStrategyBacktestRequestDto) {
     if (requestDto.tradingStrategyId === 0) {
@@ -73,10 +76,20 @@ export class TradingStrategyBacktestRequestDomain {
     this.exitCostPercentage = requestDto.exitCostPercentage
     this.slippagePercentage = requestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(requestDto.fillTiming)
-    this.validationStartTime = requestDto.validationStartTime
     this.parameterSweep = requestDto.parameterSweep === null
       ? null
       : new ParameterSweepDomain(requestDto.parameterSweep)
     this.parameterSweep?.validate()
+    // 滾動驗證跟著參數掃描走：沒有掃描軸、或開關沒開，它就不算數。
+    const walkForwardValidationDto = requestDto.walkForwardValidation
+    this.walkForwardValidation = this.parameterSweep === null
+      || walkForwardValidationDto === null
+      || !walkForwardValidationDto.enabled
+      ? null
+      : new WalkForwardValidationDomain(
+          walkForwardValidationDto, requestDto.startTime, requestDto.endTime, this.parameterSweep.cellCount(), new Date())
+    this.walkForwardValidation?.validate()
+    // 驗證起點與滾動驗證不並存：窗格自己切調參段與驗證段，交易服務也不收兩者一起。
+    this.validationStartTime = this.walkForwardValidation === null ? requestDto.validationStartTime : null
   }
 }

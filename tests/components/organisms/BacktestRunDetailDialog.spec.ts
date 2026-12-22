@@ -18,6 +18,11 @@ import { buildBacktestRun, RUN_END, RUN_START } from '../../fixtures/backtest-ru
 import { buildTimeZone } from '../../fixtures/time-zone'
 import { BacktestRunParameterSweep } from '~/domain/models/entities/backtest-run-parameter-sweep'
 import { MOVING_AVERAGE_AXIS, STOP_LOSS_AXIS, movingAverageByStopLossMatrix } from '../../fixtures/parameter-sweep-matrix'
+import {
+  MOVING_AVERAGE_WALK_FORWARD_AXIS,
+  sixWindowResult,
+  sixWindowRunWalkForwardValidation,
+} from '../../fixtures/walk-forward-validation-result'
 
 // 繪圖函式庫是最外層的邊界：它需要真正的畫布，而這裡要驗的不是它畫得對不對。
 const chartLibrary = vi.hoisted(() => {
@@ -452,5 +457,53 @@ describe('BacktestRunDetailDialog 買進持有對照', () => {
     expect(wrapper.text()).toContain('Excess return')
     expect(wrapper.get('[data-testid="summary-excess-return"]').text()).toBe('-5.00 pp')
     expect(wrapper.get('[data-testid="summary-buy-and-hold-note"]').text()).toContain('held to the end')
+  })
+})
+
+describe('BacktestRunDetailDialog 完成的滾動驗證', () => {
+  function walkForwardRun(walkForwardEfficiency: number | null = 0.5) {
+    return {
+      status: 'succeeded',
+      parameterSweep: new BacktestRunParameterSweep([MOVING_AVERAGE_WALK_FORWARD_AXIS], 2),
+      walkForwardValidation: sixWindowRunWalkForwardValidation(walkForwardEfficiency),
+      walkForwardValidationResult: sixWindowResult({ walkForwardEfficiency }),
+    }
+  }
+
+  it('兩張摘要卡在上、六列表格在下；不畫熱度圖、不畫成績單、不重複結束那一句', () => {
+    const wrapper = mountDialog({ detail: detailOf(walkForwardRun()) })
+
+    expect(wrapper.get('[data-testid="walk-forward-efficiency"]').text()).toBe('0.50')
+    expect(wrapper.find('[data-testid="walk-forward-efficiency-note"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="walk-forward-combined-validation-return-rate"]').text()).toBe('+4.50%')
+    const rows = wrapper.findAll('[data-testid="walk-forward-window-row"]')
+    expect(rows).toHaveLength(6)
+    expect(rows[0]!.text()).toContain('2025-01-01 – 2025-06-29')
+    expect(rows[0]!.text()).toContain('均線週期 20')
+    expect(wrapper.get('[data-testid="walk-forward-selection-figure-column"]').text()).toBe('調參段選優數字（總報酬率）')
+    expect(wrapper.find('[data-testid="parameter-sweep-heatmap"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="backtest-run-detail-outcome"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="backtest-run-detail-no-result"]').exists()).toBe(false)
+  })
+
+  it('沒有可選旋鈕值的窗格 3：那一列寫明，其他結果欄 —', () => {
+    const wrapper = mountDialog({ detail: detailOf(walkForwardRun()) })
+
+    const third = wrapper.findAll('[data-testid="walk-forward-window-row"]')[2]!
+    expect(third.get('[data-testid="walk-forward-chosen-values"]').text()).toBe('沒有可選的旋鈕值')
+    expect(third.get('[data-testid="walk-forward-validation-return-rate"]').text()).toBe('—')
+  })
+
+  it('效率算不出來：寫「無法計算」並附「調參段平均沒賺」', () => {
+    const wrapper = mountDialog({ detail: detailOf(walkForwardRun(null)) })
+
+    expect(wrapper.get('[data-testid="walk-forward-efficiency"]').text()).toBe('無法計算')
+    expect(wrapper.get('[data-testid="walk-forward-efficiency-note"]').text()).toBe('調參段平均沒賺')
+  })
+
+  it('一般回測的明細沒有滾動驗證的表格', () => {
+    const wrapper = mountDialog({ detail: detailOf({ status: 'succeeded', result: completedBacktest() }) })
+
+    expect(wrapper.find('[data-testid="walk-forward-validation-result"]').exists()).toBe(false)
   })
 })

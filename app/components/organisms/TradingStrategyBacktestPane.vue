@@ -9,6 +9,8 @@ import BacktestConditionFields from '~/components/molecules/BacktestConditionFie
 import BacktestRuleGuideDialog from '~/components/molecules/BacktestRuleGuideDialog.vue'
 import BacktestRunPanel from '~/components/organisms/BacktestRunPanel.vue'
 import ParameterSweepFields from '~/components/molecules/ParameterSweepFields.vue'
+import WalkForwardValidationFields from '~/components/molecules/WalkForwardValidationFields.vue'
+import { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
 import type { ParameterSweepAxisDto } from '~/domain/models/dto/parameter-sweep-axis-dto'
 import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
 import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
@@ -139,6 +141,29 @@ watch(parameterSweepFieldOptions, () => {
     replaysOnContractAccount, sweepableParameters, parameterSweepAxes.value)
 })
 
+// 滾動驗證建在掃描軸之上：沒有軸就沒有它。開關從關著開始，選優指標從總報酬率開始。
+const walkForwardValidation = ref(new WalkForwardValidationDto(false, '', '', 'totalReturnRate'))
+const submitsWalkForwardValidation = computed(
+  () => parameterSweepAxes.value.length > 0 && walkForwardValidation.value.enabled)
+// 窗格數照使用者填的起訖與每次掃描的格數即時試算——只是提示，最後以交易服務為準。
+const walkForwardValidationOverview = computed(() => backtestApplication.describeWalkForwardValidation(
+  walkForwardValidation.value,
+  timeZone.parseMinuteInput(startTime.value),
+  timeZone.parseMinuteInput(endTime.value),
+  parameterSweepOverview.value.cellCount,
+  new Date()))
+/** 放不下任何一個窗格、或窗格多過上限：送出鍵停用，按了交易服務也一定拒絕。 */
+const walkForwardValidationBlocksSubmission = computed(
+  () => submitsWalkForwardValidation.value && walkForwardValidationOverview.value.blocksSubmission)
+// 掃描軸全部拿掉時滾動驗證跟著關掉：再加一軸時它不會自己開著冒出來。填過的長度留著。
+watch(() => parameterSweepAxes.value.length === 0, (hasNoAxis) => {
+  if (hasNoAxis) {
+    const current = walkForwardValidation.value
+    walkForwardValidation.value = new WalkForwardValidationDto(
+      false, current.tuningStretchDays, current.validationStretchDays, current.selectionMetric)
+  }
+})
+
 // 規則被改存過之後，上一次那次重演說的就是上一版了。
 watch(() => savedGeneration, () => backtestRun.clear())
 
@@ -175,9 +200,13 @@ function buildRequest(): TradingStrategyBacktestRequestDto {
     // 滑點同一條規則：留白讀成零，而零就是「不計」。現貨與合約都送這一格。
     conditionNumber('slippagePercentage', slippagePercentage.value),
     fillTiming.value as FillTiming,
-    // 留白就是不切分；填了就照使用者的時區讀成那一刻。
-    validationStartTime.value === '' ? null : timeZone.parseMinuteInput(validationStartTime.value),
+    // 留白就是不切分；填了就照使用者的時區讀成那一刻。滾動驗證開著時不送——窗格自己切，
+    // 那一格也已經藏起來了，藏起來的字不能擋下送出。
+    submitsWalkForwardValidation.value || validationStartTime.value === ''
+      ? null
+      : timeZone.parseMinuteInput(validationStartTime.value),
     parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
+    walkForwardValidation.value,
   )
 }
 
@@ -257,7 +286,8 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         :position-sizing-mode-options="positionSizingModeOptions"
         :running="backtestRun.running.value"
         :disabled="tradingStrategyId === null
-          || backendUnreachable || backtestRun.backendUnreachable.value"
+          || backendUnreachable || backtestRun.backendUnreachable.value
+          || walkForwardValidationBlocksSubmission"
         :symbol-error="fieldMessage('symbol')"
         :time-range-error="fieldMessage('timeRange')"
         :initial-capital-error="fieldMessage('initialCapital')"
@@ -266,6 +296,7 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         :transaction-costs-error="fieldMessage('transactionCosts')"
         :swept-fields="parameterSweepOverview.sweptFields"
         :submits-parameter-sweep="parameterSweepAxes.length > 0"
+        :submits-walk-forward-validation="submitsWalkForwardValidation"
       >
         <ParameterSweepFields
           v-model="parameterSweepAxes"
@@ -274,7 +305,15 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
           :axis-errors="[fieldMessage('parameterSweepFirstAxis'), fieldMessage('parameterSweepSecondAxis')]"
           :error="fieldMessage('parameterSweep')"
           :disabled="backtestRun.running.value"
-        />
+        >
+          <WalkForwardValidationFields
+            v-if="parameterSweepAxes.length > 0"
+            v-model="walkForwardValidation"
+            :overview="walkForwardValidationOverview"
+            :error="fieldMessage('walkForwardValidation')"
+            :disabled="backtestRun.running.value"
+          />
+        </ParameterSweepFields>
       </BacktestConditionFields>
     </AppPanel>
 

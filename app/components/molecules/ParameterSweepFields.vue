@@ -242,6 +242,9 @@ const MODE_LABELS = computed<Record<ParameterSweepAxisMode, string>>(() => ({
         </span>
       </div>
 
+      <!-- 滾動驗證由使用端放進來：它建在這幾軸之上，所以擺在軸與格數之後。 -->
+      <slot />
+
       <p
         v-if="error"
         class="parameter-sweep-fields__error"

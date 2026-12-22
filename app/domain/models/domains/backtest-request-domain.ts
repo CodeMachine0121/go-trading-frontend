@@ -10,6 +10,7 @@ import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-condi
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * 重演只吃「一個信號」的算式。
@@ -48,10 +49,12 @@ export class BacktestRequestDomain {
   readonly slippagePercentage: Decimal
   /** 信號在哪一個價格成交。 */
   readonly fillTiming: FillTimingDomain
-  /** 切出調參段與驗證段的那一刻；`null` 即不切分。 */
+  /** 切出調參段與驗證段的那一刻；`null` 即不切分。滾動驗證開著時一律是 `null`——窗格自己切。 */
   readonly validationStartTime: Date | null
   /** 一到兩個掃描軸；`null` 就是只跑這一組條件。 */
   readonly parameterSweep: ParameterSweepDomain | null
+  /** 參數掃描底下的滾動驗證；`null` 就是不做。 */
+  readonly walkForwardValidation: WalkForwardValidationDomain | null
 
   constructor(backtestRequestDto: BacktestRequestDto) {
     const normalizedSymbol = backtestRequestDto.symbol.trim()
@@ -109,11 +112,21 @@ export class BacktestRequestDomain {
     this.exitCostPercentage = backtestRequestDto.exitCostPercentage
     this.slippagePercentage = backtestRequestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(backtestRequestDto.fillTiming)
-    this.validationStartTime = backtestRequestDto.validationStartTime
     this.parameterSweep = backtestRequestDto.parameterSweep === null
       ? null
       : new ParameterSweepDomain(backtestRequestDto.parameterSweep)
     this.parameterSweep?.validate()
+    // 滾動驗證跟著參數掃描走：沒有掃描軸、或開關沒開，它就不算數。
+    const walkForwardValidationDto = backtestRequestDto.walkForwardValidation
+    this.walkForwardValidation = this.parameterSweep === null
+      || walkForwardValidationDto === null
+      || !walkForwardValidationDto.enabled
+      ? null
+      : new WalkForwardValidationDomain(
+          walkForwardValidationDto, backtestRequestDto.startTime, backtestRequestDto.endTime, this.parameterSweep.cellCount(), new Date())
+    this.walkForwardValidation?.validate()
+    // 驗證起點與滾動驗證不並存：窗格自己切調參段與驗證段，交易服務也不收兩者一起。
+    this.validationStartTime = this.walkForwardValidation === null ? backtestRequestDto.validationStartTime : null
 
     // 旋鈕的規則由它們自己的模型把關，這裡只負責把拒絕說成這個表單聽得懂的話。
     // 它落在算式那一格：參數宣告與算式同屬工作區，而回測這一側沒有參數那一列可以標。

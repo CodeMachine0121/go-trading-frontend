@@ -41,6 +41,7 @@ const {
   validationStartTimeError = null,
   sweptFields = [],
   submitsParameterSweep = false,
+  submitsWalkForwardValidation = false,
 } = defineProps<{
   tradingSymbolApplication: TradingSymbolApplication
   timeZone: TimeZoneDto
@@ -92,6 +93,11 @@ const {
   sweptFields?: readonly ParameterSweepField[]
   /** 這一次送出的是參數掃描：送出鍵照實說。 */
   submitsParameterSweep?: boolean
+  /**
+   * 這一次送出的是滾動驗證：送出鍵照實說，驗證起點那一格不出現——
+   * 窗格自己切調參段與驗證段，留著那一格只會讓人以為它還算數。
+   */
+  submitsWalkForwardValidation?: boolean
 }>()
 
 const symbol = defineModel<string>('symbol', { required: true })
@@ -214,6 +220,7 @@ function isSwept(field: ParameterSweepField): boolean {
       驗證起點緊跟在起訖之後：它切的正是那一段，而它的規則（落在期間之內）也是關於那兩格。
     -->
     <FormField
+      v-if="!submitsWalkForwardValidation"
       :label="t('backtest.conditionFields.validationStartTime')"
       :hint="t('backtest.conditionFields.validationStartTimeHint', { cityName: localize(timeZone.cityName) })"
       :error-message="validationStartTimeError"
@@ -480,6 +487,9 @@ function isSwept(field: ParameterSweepField): boolean {
     >
       <template v-if="running">
         {{ t('backtest.conditionFields.running') }}
+      </template>
+      <template v-else-if="submitsWalkForwardValidation">
+        {{ t('backtest.walkForwardValidation.run') }}
       </template>
       <template v-else-if="submitsParameterSweep">
         {{ t('backtest.parameterSweep.run') }}
