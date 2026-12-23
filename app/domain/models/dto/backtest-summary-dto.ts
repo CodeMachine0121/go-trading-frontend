@@ -77,5 +77,10 @@ export class BacktestSummaryDto {
     public readonly riskAdjustedReturn: BacktestRiskAdjustedReturnDto | null = null,
     /** 買進持有對照三格；以前存下的成績單沒有，那時是 `null`，整組不出現。 */
     public readonly buyAndHoldBenchmark: BacktestBuyAndHoldBenchmarkDto | null = null,
+    /**
+     * 要不要畫只有單一倉位才說得通的那幾格：初始資金、總報酬率，以及要賣出過才算得出來的勝率、交易次數與五格統計。
+     * 定期定額累積從零開始、只買不賣，那幾格畫出來只會誤導，開倉次數也改稱買進次數。
+     */
+    public readonly showsSinglePositionFigures: boolean = true,
   ) {}
 }

@@ -1,6 +1,7 @@
 import type Decimal from 'decimal.js'
 import type { PositionDirection } from '~/domain/models/vo/position-direction-vo'
 import type { TradeExitReason } from '~/domain/models/vo/trade-exit-reason-vo'
+import type { BacktestDcaReport } from '~/domain/models/entities/backtest-dca-report'
 import { BacktestDomain } from '~/domain/models/domains/backtest-domain'
 
 /**
@@ -199,6 +200,8 @@ export class Backtest {
       = new BacktestRiskAdjustedReturn(null, null, null),
     /** 買進持有對照。以前存下的成績單沒有，那時是 `null`。 */
     public readonly buyAndHoldBenchmark: BacktestBuyAndHoldBenchmark | null = null,
+    /** 定期定額累積多出的那一塊；單一倉位是 `null`。 */
+    public readonly dcaReport: BacktestDcaReport | null = null,
   ) {}
 
   toDomain(): BacktestDomain {

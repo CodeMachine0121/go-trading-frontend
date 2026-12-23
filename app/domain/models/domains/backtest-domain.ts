@@ -148,6 +148,9 @@ export class BacktestDomain {
       this.summaryDto(),
       this.closedTradeDtos(),
       new EquityCurveSamplingDomain(this.equityPointDtos()).sample(),
+      this.backtest.dcaReport === null
+        ? null
+        : this.backtest.dcaReport.toDomain().toDto(this.backtest.finalEquity),
     )
   }
 
@@ -202,6 +205,7 @@ export class BacktestDomain {
             this.percentage(benchmark.buyAndHoldMaximumDrawdown, RATE_FRACTION_DIGITS),
             new LocalizedTextVo(`${excessReturnPoints} 個百分點`, `${excessReturnPoints} pp`),
             this.toneOfNumber(benchmark.excessReturn)),
+      this.backtest.dcaReport === null,
     )
   }
 

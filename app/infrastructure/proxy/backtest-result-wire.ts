@@ -13,6 +13,8 @@ import {
   ContractTradeFigures,
   EquityPoint,
 } from '~/domain/models/entities/backtest'
+import type { BacktestDcaReportWire } from '~/infrastructure/proxy/backtest-dca-report-wire'
+import { toBacktestDcaReport } from '~/infrastructure/proxy/backtest-dca-report-wire'
 
 type ClosedTradeWire = {
   direction: string
@@ -53,7 +55,7 @@ type EquityPointWire = {
   equity: string
 }
 
-export type BacktestWire = {
+export type BacktestWire = Partial<BacktestDcaReportWire> & {
   symbol: string
   interval: string
   startTime: string
@@ -249,6 +251,7 @@ export function toBacktest(wire: BacktestWire): Backtest {
     wire.validation === undefined ? null : toBacktest(wire.validation),
     riskAdjustedReturnOf(wire.summary),
     buyAndHoldBenchmarkOf(wire.summary),
+    toBacktestDcaReport(wire),
   )
 }
 
