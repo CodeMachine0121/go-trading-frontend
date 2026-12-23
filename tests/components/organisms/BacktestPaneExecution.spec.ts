@@ -17,6 +17,7 @@ import { buildTradingSymbol } from '../../fixtures/trading-symbol-application'
 import { buildTimeZone } from '../../fixtures/time-zone'
 import { buildBacktestRun, buildBacktestRunProxy } from '../../fixtures/backtest-run'
 import { BackendServerError } from '~/domain/errors/backend-server-error'
+import { BacktestRunPage } from '~/domain/models/entities/backtest-run-page'
 
 // 掛進文件裡，按鍵才會像瀏覽器那樣先檢查每一格、再送出表單。
 enableAutoUnmount(afterEach)
@@ -34,7 +35,9 @@ function sharedProps(
   proxy: IBacktestProxy, replaysOnContractAccount: boolean, tradingSymbols?: readonly TradingSymbol[],
 ) {
   return {
-    backtestApplication: new BacktestApplication(new BacktestService(proxy, buildBacktestRunProxy())),
+    backtestApplication: new BacktestApplication(new BacktestService(proxy, buildBacktestRunProxy({
+      listRuns: vi.fn().mockResolvedValue(new BacktestRunPage([buildBacktestRun({ id: 39 })], 1)),
+    }))),
     tradingSymbolApplication: replaysOnContractAccount
       ? new TradingSymbolApplication(new TradingSymbolService(
           { findTradingSymbols: vi.fn().mockResolvedValue([]) },
@@ -144,6 +147,13 @@ async function typeMalformedNumber(wrapper: Pane, testId: string) {
   }
 }
 
+/** 送出成功之後看得到的兩件事：那一句「已送出」，與排在最上面的那一筆。 */
+function expectSubmittedRunOnTop(wrapper: Pane) {
+  expect(control(wrapper, 'backtest-submitted-alert').text()).toContain('已送出，輪次 #40')
+  const rows = wrapper.findAll('[data-testid="backtest-run-row"]')
+  expect(rows.map(row => /#\d+/.exec(row.text())?.[0])).toEqual(['#40', '#39'])
+}
+
 describe.each(PANES)('%s的執行模式', (_, mountPane, submission, contractSubmission) => {
   it('一打開是單一倉位，原本的每一格都在，沒有定期定額的設定', async () => {
     const wrapper = await mountPane(buildProxy())
@@ -204,7 +214,7 @@ describe.each(PANES)('%s的執行模式', (_, mountPane, submission, contractSub
     expect(plan?.orderSizingValue?.toString()).toBe('2000')
     expect(plan?.forceDeployDaysBeforeEnd).toBe(2)
     expect(plan?.allowsScaleIn).toBe(false)
-    expect(control(wrapper, 'backtest-submitted-alert').exists()).toBe(true)
+    expectSubmittedRunOnTop(wrapper)
   })
 
   it('剩餘預算的一半不問金額，也送得出去', async () => {
@@ -447,7 +457,7 @@ describe.each(PANES)('%s的投資組合', (_, mountPane, submission, contractSub
     const { portfolio } = vi.mocked(proxy[submission]).mock.calls[0]![0].execution
     expect(portfolio?.symbols).toEqual(['0050', '2330', '2454'])
     expect(portfolio?.weights.map(String)).toEqual(['0.5', '0.3', '0.2'])
-    expect(control(wrapper, 'backtest-submitted-alert').exists()).toBe(true)
+    expectSubmittedRunOnTop(wrapper)
   })
 
   it('挑要加進來的標的，不會換掉單一標的那一格', async () => {
@@ -551,6 +561,18 @@ describe.each(PANES)('%s的投資組合', (_, mountPane, submission, contractSub
 
     expect(fieldTextOf(wrapper, testId)).toContain('交易服務說不行')
     expect(wrapper.text().split('交易服務說不行')).toHaveLength(2)
+  })
+
+  it.each(['singlePosition', 'dcaAccumulation'])('英文畫面上，%s的投資組合表單一個中文字都沒有', async (mode) => {
+    const wrapper = await mountPortfolio()
+    await addSymbol(wrapper, '0050', '99')
+    await chooseMode(wrapper, mode)
+    wrapper.vm.$i18n.locale = 'en'
+    await flushPromises()
+
+    const formText = control(wrapper, 'backtest-portfolio-fields').element.parentElement?.textContent
+    expect(formText).toContain('Split equally')
+    expect(formText).not.toMatch(/[\u4e00-\u9fff]/)
   })
 
   it('合約帳戶上的重演沒有投資組合', async () => {
