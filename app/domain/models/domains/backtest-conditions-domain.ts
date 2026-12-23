@@ -1,5 +1,7 @@
+import Decimal from 'decimal.js'
 import type { BacktestRequestDto } from '~/domain/models/dto/backtest-request-dto'
 import type { TradingStrategyBacktestRequestDto } from '~/domain/models/dto/trading-strategy-backtest-request-dto'
+import { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
 import { BacktestTimeRangeDomain } from '~/domain/models/domains/backtest-time-range-domain'
 import { BacktestInitialCapitalDomain } from '~/domain/models/domains/backtest-initial-capital-domain'
 import { PositionSizingDomain } from '~/domain/models/domains/position-sizing-domain'
@@ -23,12 +25,17 @@ import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-
  * 「如果是那一種就……」的分支。
  */
 export class BacktestConditionsDomain {
+  /** 這一次怎麼操作；用不用得到其餘每一組條件都問它。 */
+  readonly execution: BacktestExecutionDomain
+
   /**
    * 兩種請求的 DTO 都收得下，因為它們在這幾組上的欄位名一模一樣。
    */
   constructor(
     private readonly requestDto: BacktestRequestDto | TradingStrategyBacktestRequestDto,
-  ) {}
+  ) {
+    this.execution = new BacktestExecutionDomain(requestDto.execution)
+  }
 
   /**
    * 講不通就丟一個指著某一格的哨兵錯誤。
@@ -40,19 +47,29 @@ export class BacktestConditionsDomain {
     new BacktestTimeRangeDomain(this.requestDto.startTime, this.requestDto.endTime).validate()
 
     // 驗證起點緊跟在起訖之後：畫面上它就擺在那兩格下面，而它的規則也是關於那兩格。
-    new BacktestValidationStartDomain(
-      this.requestDto.validationStartTime, this.requestDto.startTime, this.requestDto.endTime).validate()
+    if (this.execution.allowsSegmentsAndSweeps) {
+      new BacktestValidationStartDomain(
+        this.requestDto.validationStartTime, this.requestDto.startTime, this.requestDto.endTime).validate()
+    }
 
-    new BacktestInitialCapitalDomain(this.requestDto.initialCapital).validate()
+    // 定期定額累積自己說投入多少、買多少，而且從頭到尾不賣：
+    // 本金、押多少、出場價位都藏起來了，藏起來的字不能擋下送出。
+    if (this.execution.dcaPlan === null) {
+      new BacktestInitialCapitalDomain(this.requestDto.initialCapital).validate()
 
-    new PositionSizingDomain(
-      this.requestDto.positionSizingMode, this.requestDto.positionSizingValue).validate()
+      new PositionSizingDomain(
+        this.requestDto.positionSizingMode, this.requestDto.positionSizingValue).validate()
 
-    new BacktestExitLevelsDomain(
-      this.requestDto.stopLossPercentage, this.requestDto.takeProfitPercentage).validate()
+      new BacktestExitLevelsDomain(
+        this.requestDto.stopLossPercentage, this.requestDto.takeProfitPercentage).validate()
+    }
+    else {
+      this.execution.dcaPlan.validate()
+    }
 
     new BacktestTransactionCostsDomain(
-      this.requestDto.entryCostPercentage, this.requestDto.exitCostPercentage).validate()
+      this.requestDto.entryCostPercentage,
+      this.execution.dcaPlan === null ? this.requestDto.exitCostPercentage : new Decimal(0)).validate()
 
     // 緊接在交易成本之後：一個改「成交在什麼價位」、一個改「成交之後付多少」，畫面上也併排。
     new BacktestSlippageDomain(this.requestDto.slippagePercentage).validate()

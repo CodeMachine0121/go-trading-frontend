@@ -22,6 +22,10 @@ import type { ParameterSweepOverviewDto } from '~/domain/models/dto/parameter-sw
 import type { ParameterSweepFieldOptionDto } from '~/domain/models/dto/parameter-sweep-field-option-dto'
 import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/parameter-sweep-script-parameter-dto'
 import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
+import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
+import type { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
+import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-forward-validation-overview-dto'
 
 /** Application：回測的用例編排，全程只碰 DTO。 */
@@ -102,8 +106,22 @@ export class BacktestApplication {
     return this.backtestService.listPositionSizingModeOptions()
   }
 
-  listBacktestRules(marketDataKind: MarketDataKind = 'kCandle'): BacktestRuleDto[] {
-    return this.backtestService.listBacktestRules(marketDataKind)
+  listBacktestRules(
+    marketDataKind: MarketDataKind = 'kCandle', executionMode: ExecutionMode = 'singlePosition',
+  ): BacktestRuleDto[] {
+    return this.backtestService.listBacktestRules(marketDataKind, executionMode)
+  }
+
+  listExecutionModeOptions(): ExecutionModeOptionDto[] {
+    return this.backtestService.listExecutionModeOptions()
+  }
+
+  defaultExecution(): BacktestExecutionDto {
+    return this.backtestService.defaultExecution()
+  }
+
+  describeExecution(executionDto: BacktestExecutionDto): BacktestExecutionOverviewDto {
+    return this.backtestService.describeExecution(executionDto)
   }
 
   listParameterSweepFieldOptions(

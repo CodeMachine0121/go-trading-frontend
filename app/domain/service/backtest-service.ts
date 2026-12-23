@@ -21,7 +21,7 @@ import { BacktestTimeRangeDomain } from '~/domain/models/domains/backtest-time-r
 import { PositionSizingDomain } from '~/domain/models/domains/position-sizing-domain'
 import type { BacktestRuleDto } from '~/domain/models/dto/backtest-rule-dto'
 import type { SignalReadingDto } from '~/domain/models/dto/signal-reading-dto'
-import { BACKTEST_RULES, CONTRACT_BACKTEST_RULES } from '~/domain/models/vo/backtest-rule-vo'
+import { BACKTEST_RULES, CONTRACT_BACKTEST_RULES, DCA_BACKTEST_RULES } from '~/domain/models/vo/backtest-rule-vo'
 import { SIGNAL_READINGS } from '~/domain/models/vo/signal-reading-vo'
 import type { ContractBacktestTermsDto } from '~/domain/models/dto/contract-backtest-terms-dto'
 import { ContractBacktestTermsDomain } from '~/domain/models/domains/contract-backtest-terms-domain'
@@ -42,6 +42,14 @@ import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-do
 import { ParameterSweepFieldOptionsDomain } from '~/domain/models/domains/parameter-sweep-field-options-domain'
 import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
 import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-forward-validation-overview-dto'
+import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
+import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
+import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import { DcaAccumulationDto } from '~/domain/models/dto/dca-accumulation-dto'
+import { ExecutionModeDomain } from '~/domain/models/domains/execution-mode-domain'
+import { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
+import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
+import { EXECUTION_MODES } from '~/domain/models/vo/execution-mode-vo'
 import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
@@ -52,6 +60,9 @@ import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forwar
  * 回測」長什麼樣。
  */
 const DEFAULT_INITIAL_CAPITAL = '10000'
+
+/** 一打開定期定額累積時填好的那幾格：每月投入一萬，聽到買入就買五千，可以加碼，不強制買完。 */
+const DEFAULT_DCA_ACCUMULATION = new DcaAccumulationDto('10000', 'monthly', '', true, 'fixedAmount', '5000')
 
 /**
  * Domain Service：回測的編排。
@@ -186,10 +197,13 @@ export class BacktestService {
    * 系統真正的行為。寫在對話框裡的話，行為改了沒有人會知道要回頭改它們，
    * 於是那份說明會安靜地開始說謊——而說明一旦說謊，讀的人比沒看還糟。
    */
-  listBacktestRules(marketDataKind: MarketDataKind = 'kCandle'): BacktestRuleDto[] {
+  listBacktestRules(
+    marketDataKind: MarketDataKind = 'kCandle', executionMode: ExecutionMode = 'singlePosition',
+  ): BacktestRuleDto[] {
+    const spotRules = new ExecutionModeDomain(executionMode).accumulates ? DCA_BACKTEST_RULES : BACKTEST_RULES
     const rules = new MarketDataKindDomain(marketDataKind).toWorkbenchDto().replaysOnContractAccount
       ? CONTRACT_BACKTEST_RULES
-      : BACKTEST_RULES
+      : spotRules
 
     return rules.map(rule => rule.toDto())
   }
@@ -231,6 +245,21 @@ export class BacktestService {
   ): WalkForwardValidationOverviewDto {
     return new WalkForwardValidationDomain(
       walkForwardValidationDto, startTime, endTime, sweepCellCount, now).toOverviewDto()
+  }
+
+  /** 執行模式的選單，第一個是預設的單一倉位。 */
+  listExecutionModeOptions(): ExecutionModeOptionDto[] {
+    return EXECUTION_MODES.map(mode => new ExecutionModeDomain(mode).toOptionDto())
+  }
+
+  /** 沒特別挑時怎麼操作。畫面不自己指定預設值。 */
+  defaultExecution(): BacktestExecutionDto {
+    return new BacktestExecutionDto(new ExecutionModeDomain(null).value, DEFAULT_DCA_ACCUMULATION)
+  }
+
+  /** 照這一次的執行設定，表單該問哪幾格。 */
+  describeExecution(executionDto: BacktestExecutionDto): BacktestExecutionOverviewDto {
+    return new BacktestExecutionDomain(executionDto).toOverviewDto()
   }
 
   /** 信號種類的算式能回傳什麼——三個值，排成一張對照表。 */
