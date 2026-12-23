@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppButton from '~/components/atoms/AppButton.vue'
+import RowBatchFooter from '~/components/molecules/RowBatchFooter.vue'
 import type { ClosedTradeDto } from '~/domain/models/dto/closed-trade-dto'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import { useI18n } from 'vue-i18n'
@@ -33,19 +33,7 @@ const {
   showContractFigures?: boolean
 }>()
 
-/**
- * 一次顯示幾筆。一次重演可能有上千筆交易，一口氣畫出來會讓整頁卡住；
- * 分批顯示，要看更多的人按一下就有。
- */
-const TRADE_BATCH_SIZE = 200
-
-const shownTradeCount = ref(TRADE_BATCH_SIZE)
-const shownTrades = computed(() => closedTrades.slice(0, shownTradeCount.value))
-
-// 換了一次結果就從第一批重新開始：上一次按出來的筆數與這一份無關。
-watch(() => closedTrades, () => {
-  shownTradeCount.value = TRADE_BATCH_SIZE
-})
+const { shownRows: shownTrades, exceedsOneBatch, hasMore, showMore } = useRowBatches(() => closedTrades)
 
 const { t } = useI18n()
 const { localize } = useLocalizedText()
@@ -219,31 +207,19 @@ const { localize } = useLocalizedText()
     </table>
   </div>
 
-  <div
-    v-if="closedTrades.length > TRADE_BATCH_SIZE"
-    class="backtest-trade-table__more"
+  <RowBatchFooter
+    v-if="exceedsOneBatch"
+    record-name="trade"
+    :has-more="hasMore"
+    @show-more="showMore"
   >
-    <span data-testid="shown-trade-count">
-      {{ t('backtest.tradeTable.shownTradeCount', { shown: shownTrades.length, total: closedTrades.length }) }}
-    </span>
-    <AppButton
-      v-if="shownTrades.length < closedTrades.length"
-      type="button"
-      variant="secondary"
-      size="small"
-      data-testid="show-more-trades-button"
-      @click="shownTradeCount += TRADE_BATCH_SIZE"
-    >
-      {{ t('backtest.tradeTable.showMore') }}
-    </AppButton>
-  </div>
+    {{ t('backtest.tradeTable.shownTradeCount', { shown: shownTrades.length, total: closedTrades.length }) }}
+  </RowBatchFooter>
 </template>
 
 <style scoped lang="scss">
 .backtest-trade-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: font-size('sm');
+  @include report-table;
 
   &__empty {
     margin: 0;
@@ -251,35 +227,9 @@ const { localize } = useLocalizedText()
     font-size: font-size('sm');
   }
 
-  &__more {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: spacing('sm');
-    margin-top: spacing('sm');
-    color: color('text-muted');
-    font-size: font-size('sm');
-  }
-
   // 明細可能有幾十列，橫向也可能塞不下：讓它自己捲，不要把整頁撐寬。
   &__scroller {
-    overflow-x: auto;
-  }
-
-  th,
-  td {
-    border-bottom: 1px solid color('border');
-    padding: spacing('2xs') spacing('xs');
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  th {
-    @include dense-label;
-  }
-
-  td {
-    color: color('text');
+    @include report-table-scroller;
   }
 
   &__number {
@@ -289,17 +239,7 @@ const { localize } = useLocalizedText()
   }
 
   &__profit {
-    &--positive {
-      color: color('success');
-    }
-
-    &--negative {
-      color: color('danger');
-    }
-
-    &--neutral {
-      color: color('text-muted');
-    }
+    @include profit-tones;
   }
 }
 </style>

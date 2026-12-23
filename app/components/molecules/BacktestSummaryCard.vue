@@ -310,13 +310,7 @@ const { localize } = useLocalizedText()
 
 <style scoped lang="scss">
 .backtest-summary-card {
-  display: grid;
-
-  // 每一格自動排開：寬的時候一排、窄的時候折成兩排三排，
-  // 而不是固定欄數然後在筆電上把數字擠成兩行。
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: spacing('sm');
-  margin: 0;
+  @include report-figures;
 
   &__item {
     display: flex;
@@ -345,39 +339,8 @@ const { localize } = useLocalizedText()
     }
   }
 
-  dt {
-    @include dense-label;
-  }
-
-  dd {
-    margin: 0;
-    color: color('text-strong');
-    font-weight: font-weight('medium');
-    font-size: font-size('lg');
-
-    // 一個長到超出自己那一格的數字要**換行**，不是溢出去蓋掉隔壁那一欄。
-    // 這裡的每一格都是數字，沒有空白可以斷，所以斷在哪裡都行——
-    // 比起讀不出來的一行，折成兩行是好的那一種難看。
-    //
-    // 金額本身已經在 domain 進位過了，正常情況輪不到這一條；
-    // 它擋的是「本金填了一兆」那種真的裝不下的時候。
-    overflow-wrap: anywhere;
-
-    @include numeric;
-  }
-
   &__value {
-    &--positive {
-      color: color('success');
-    }
-
-    &--negative {
-      color: color('danger');
-    }
-
-    &--neutral {
-      color: color('text-strong');
-    }
+    @include profit-tones('text-strong');
   }
 }
 </style>
