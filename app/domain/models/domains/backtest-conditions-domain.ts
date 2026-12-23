@@ -44,6 +44,8 @@ export class BacktestConditionsDomain {
    * 順序就是表單由上往下的順序——他會先看到最上面那一句。
    */
   validate(): void {
+    this.execution.portfolio?.validate()
+
     new BacktestTimeRangeDomain(this.requestDto.startTime, this.requestDto.endTime).validate()
 
     // 驗證起點緊跟在起訖之後：畫面上它就擺在那兩格下面，而它的規則也是關於那兩格。

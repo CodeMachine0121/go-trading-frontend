@@ -32,6 +32,7 @@ const BACKTEST_RESULT_TYPE: IndicatorResultType = 'signal'
  * 因為兩個去處讀的本來就是同一份算式。
  */
 export class BacktestRequestDomain {
+  /** 重演投資組合時用不到它。 */
   readonly symbol: string
   readonly aggregationInterval: AggregationIntervalDomain
   readonly startTime: Date
@@ -60,8 +61,12 @@ export class BacktestRequestDomain {
   readonly execution: BacktestExecutionDomain
 
   constructor(backtestRequestDto: BacktestRequestDto) {
+    const conditionsDomain = new BacktestConditionsDomain(backtestRequestDto)
+    this.execution = conditionsDomain.execution
+
+    // 投資組合自己說有哪些標的，那時這一格不在畫面上。
     const normalizedSymbol = backtestRequestDto.symbol.trim()
-    if (normalizedSymbol === '') {
+    if (normalizedSymbol === '' && this.execution.portfolio === null) {
       throw new BacktestFieldError('symbol', new LocalizedTextVo('請指定交易標的', 'Symbol is required'))
     }
 
@@ -80,9 +85,7 @@ export class BacktestRequestDomain {
     }
 
     // 兩種重演共有的那幾組條件，一句問完。
-    const conditionsDomain = new BacktestConditionsDomain(backtestRequestDto)
     conditionsDomain.validate()
-    this.execution = conditionsDomain.execution
 
     // 種類不對就當場說清楚，而不是硬套一個「一個信號」的簽章送出去。
     // 硬套的代價是：使用者什麼都沒改，卻收到一句直譯器的型別抱怨——

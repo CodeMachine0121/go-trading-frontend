@@ -7,7 +7,7 @@ import { TradingStrategyBacktestRequestDto } from '~/domain/models/dto/trading-s
 import type { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
 import { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
 import { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
-import { buildExecution } from '../../../fixtures/backtest-execution'
+import { buildExecution, buildPortfolio } from '../../../fixtures/backtest-execution'
 
 const START_TIME = new Date('2026-01-01T00:00:00Z')
 const END_TIME = new Date('2026-06-30T00:00:00Z')
@@ -23,14 +23,14 @@ const BROKEN_WALK_FORWARD = new WalkForwardValidationDto(true, '', '', 'winRate'
 const BROKEN_VALIDATION_START = new Date('2027-01-01T00:00:00Z')
 
 const REQUESTS = [
-  ['重演一支腳本', (execution: BacktestExecutionDto | null, entryCost: Decimal, slippage: Decimal) =>
+  ['重演一支腳本', (execution: BacktestExecutionDto | null, entryCost: Decimal, slippage: Decimal, symbol = '0050') =>
     new BacktestRequestDomain(new BacktestRequestDto(
-      '0050', '1d', START_TIME, END_TIME, 'return indicator.Buy', 'signal', [],
+      symbol, '1d', START_TIME, END_TIME, 'return indicator.Buy', 'signal', [],
       ...HIDDEN_CONDITIONS, entryCost, NEGATIVE, slippage, undefined, 'nextOpen',
       BROKEN_VALIDATION_START, BROKEN_SWEEP, BROKEN_WALK_FORWARD, execution))],
-  ['重演一份交易策略', (execution: BacktestExecutionDto | null, entryCost: Decimal, slippage: Decimal) =>
+  ['重演一份交易策略', (execution: BacktestExecutionDto | null, entryCost: Decimal, slippage: Decimal, symbol = '0050') =>
     new TradingStrategyBacktestRequestDomain(new TradingStrategyBacktestRequestDto(
-      7, '0050', START_TIME, END_TIME,
+      7, symbol, START_TIME, END_TIME,
       ...HIDDEN_CONDITIONS, entryCost, NEGATIVE, slippage, 'nextOpen',
       BROKEN_VALIDATION_START, BROKEN_SWEEP, BROKEN_WALK_FORWARD, execution))],
 ] as const
@@ -59,5 +59,33 @@ describe.each(REQUESTS)('%s，照執行設定驗證', (_, requestOf) => {
   ])('%s時照舊驗證每一格', (_name, execution) => {
     expect(() => requestOf(execution, new Decimal(0), new Decimal(0)))
       .toThrow(expect.objectContaining({ field: 'validationStartTime' }))
+  })
+
+  it('投資組合自己說有哪些標的，交易標的那一格空著也送得出去', () => {
+    const request = requestOf(
+      buildExecution('dcaAccumulation', {}, buildPortfolio(['0050', '50'], ['2330', '50'])), new Decimal(0), new Decimal(0), ' ')
+
+    expect(request.execution.portfolio?.symbols).toEqual(['0050', '2330'])
+  })
+
+  it.each([
+    ['沒說怎麼操作', null],
+    ['定期定額累積', buildExecution('dcaAccumulation')],
+  ])('%s、只重演一個標的時，交易標的不能空著', (_name, execution) => {
+    expect(() => requestOf(execution, new Decimal(0), new Decimal(0), ' '))
+      .toThrow(expect.objectContaining({ field: 'symbol' }))
+  })
+
+  it('投資組合填錯時先說它，再說下面的', () => {
+    const execution = buildExecution('dcaAccumulation', { depositAmount: '0' }, buildPortfolio(['0050', '40']))
+
+    expect(() => requestOf(execution, NEGATIVE, NEGATIVE)).toThrow(expect.objectContaining({ field: 'portfolioWeights' }))
+  })
+
+  it('單一倉位的投資組合不驗證藏起來的驗證起點，初始資金照樣驗證', () => {
+    const execution = buildExecution('singlePosition', {}, buildPortfolio(['0050', '100']))
+
+    expect(() => requestOf(execution, new Decimal(0), new Decimal(0)))
+      .toThrow(expect.objectContaining({ field: 'initialCapital' }))
   })
 })

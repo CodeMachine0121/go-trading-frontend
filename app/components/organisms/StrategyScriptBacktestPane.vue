@@ -110,7 +110,7 @@ function fieldMessage(field: BacktestField): string | null {
 }
 
 // 這一次怎麼操作，以及跟著它走的成交時點。合約帳戶沒有這個選擇：那一格不出現，也不送。
-const { execution, overview: executionOverview, fillTiming } = useBacktestExecution(backtestApplication)
+const { execution, overview: executionOverview, fillTiming, splitPortfolioEqually } = useBacktestExecution(backtestApplication)
 const executionModeOptions = backtestApplication.listExecutionModeOptions()
 
 const positionSizingModeOptions = backtestApplication.listPositionSizingModeOptions()
@@ -335,6 +335,8 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         :deposit-amount-error="fieldMessage('depositAmount')"
         :order-sizing-value-error="fieldMessage('orderSizingValue')"
         :force-deploy-days-before-end-error="fieldMessage('forceDeployDaysBeforeEnd')"
+        :portfolio-symbols-error="fieldMessage('portfolioSymbols') ?? fieldMessage('symbol')"
+        :portfolio-weights-error="fieldMessage('portfolioWeights')"
         :fill-timing-options="fillTimingOptions"
         :fill-timing-error="fieldMessage('fillTiming')"
         :validation-start-time-error="fieldMessage('validationStartTime')"
@@ -359,6 +361,7 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         :swept-fields="parameterSweepOverview.sweptFields"
         :submits-parameter-sweep="effectiveParameterSweepAxes.length > 0"
         :submits-walk-forward-validation="submitsWalkForwardValidation"
+        @split-portfolio-equally="splitPortfolioEqually"
       >
         <ParameterSweepFields
           v-if="executionOverview.allowsSegmentsAndSweeps"

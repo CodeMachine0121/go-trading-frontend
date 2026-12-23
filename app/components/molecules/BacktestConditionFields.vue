@@ -2,6 +2,8 @@
 import AppButton from '~/components/atoms/AppButton.vue'
 import AppInput from '~/components/atoms/AppInput.vue'
 import AppSelect from '~/components/atoms/AppSelect.vue'
+import AppCheckbox from '~/components/atoms/AppCheckbox.vue'
+import BacktestPortfolioFields from '~/components/molecules/BacktestPortfolioFields.vue'
 import DcaAccumulationFields from '~/components/molecules/DcaAccumulationFields.vue'
 import FormField from '~/components/molecules/FormField.vue'
 import SymbolField from '~/components/molecules/SymbolField.vue'
@@ -12,6 +14,7 @@ import type { PositionSizingModeOptionDto } from '~/domain/models/dto/position-s
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import type { ContractTradingModeOptionDto } from '~/domain/models/dto/contract-trading-mode-option-dto'
 import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import { BacktestPortfolioDto } from '~/domain/models/dto/backtest-portfolio-dto'
 import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
 import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
 import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
@@ -53,6 +56,8 @@ const {
   depositAmountError = null,
   orderSizingValueError = null,
   forceDeployDaysBeforeEndError = null,
+  portfolioSymbolsError = null,
+  portfolioWeightsError = null,
 } = defineProps<{
   tradingSymbolApplication: TradingSymbolApplication
   timeZone: TimeZoneDto
@@ -117,7 +122,11 @@ const {
   depositAmountError?: string | null
   orderSizingValueError?: string | null
   forceDeployDaysBeforeEndError?: string | null
+  portfolioSymbolsError?: string | null
+  portfolioWeightsError?: string | null
 }>()
+
+const emit = defineEmits<{ splitPortfolioEqually: [] }>()
 
 const execution = defineModel<BacktestExecutionDto>('execution', { required: true })
 const symbol = defineModel<string>('symbol', { required: true })
@@ -164,6 +173,12 @@ const selectedPositionSizingMode = computed(
 const { t } = useI18n()
 const { localize } = useLocalizedText()
 
+/** 換掉其中一組，其餘照舊。 */
+function updateExecution(changes: Partial<BacktestExecutionDto>) {
+  const changed = { ...execution.value, ...changes }
+  execution.value = new BacktestExecutionDto(changed.executionMode, changed.dcaAccumulation, changed.portfolio)
+}
+
 function isSwept(field: ParameterSweepField): boolean {
   return sweptFields.includes(field)
 }
@@ -181,7 +196,7 @@ function isSwept(field: ParameterSweepField): boolean {
       <AppSelect
         :model-value="execution.executionMode"
         data-testid="backtest-execution-mode-select"
-        @update:model-value="execution = new BacktestExecutionDto($event as ExecutionMode, execution.dcaAccumulation)"
+        @update:model-value="updateExecution({ executionMode: $event as ExecutionMode })"
       >
         <option
           v-for="modeOption in executionModeOptions"
@@ -194,12 +209,35 @@ function isSwept(field: ParameterSweepField): boolean {
     </FormField>
 
     <!-- 兩份清單、兩個欄位：同一個名字在現貨與合約是兩個商品，從現貨清單挑合約會挑錯。 -->
-    <SymbolField
-      v-if="!replaysOnContractAccount"
-      v-model="symbol"
-      :trading-symbol-application="tradingSymbolApplication"
-      :error-message="symbolError"
-    />
+    <template v-if="!replaysOnContractAccount">
+      <AppCheckbox
+        :model-value="execution.portfolio.enabled"
+        :label="t('backtest.portfolio.enable')"
+        :description="t('backtest.portfolio.enableHint')"
+        data-testid="backtest-portfolio-toggle"
+        @update:model-value="updateExecution({
+          portfolio: new BacktestPortfolioDto($event, execution.portfolio.holdings),
+        })"
+      />
+      <BacktestPortfolioFields
+        v-if="executionOverview.portfolio"
+        v-model:symbol="symbol"
+        class="backtest-condition-fields__portfolio"
+        :model-value="execution.portfolio"
+        :overview="executionOverview.portfolio"
+        :trading-symbol-application="tradingSymbolApplication"
+        :symbols-error="portfolioSymbolsError"
+        :weights-error="portfolioWeightsError"
+        @update:model-value="updateExecution({ portfolio: $event })"
+        @split-equally="emit('splitPortfolioEqually')"
+      />
+      <SymbolField
+        v-else
+        v-model="symbol"
+        :trading-symbol-application="tradingSymbolApplication"
+        :error-message="symbolError"
+      />
+    </template>
     <ContractSymbolField
       v-else
       v-model="symbol"
@@ -304,7 +342,7 @@ function isSwept(field: ParameterSweepField): boolean {
       :deposit-amount-error="depositAmountError"
       :order-sizing-value-error="orderSizingValueError"
       :force-deploy-days-before-end-error="forceDeployDaysBeforeEndError"
-      @update:model-value="execution = new BacktestExecutionDto(execution.executionMode, $event)"
+      @update:model-value="updateExecution({ dcaAccumulation: $event })"
     />
     <template v-else>
       <FormField
@@ -584,6 +622,7 @@ function isSwept(field: ParameterSweepField): boolean {
     grid-column: 1 / -1;
   }
 
+  &__portfolio,
   &__dca-accumulation {
     grid-column: 1 / -1;
   }

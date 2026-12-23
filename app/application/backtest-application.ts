@@ -24,6 +24,7 @@ import type { ParameterSweepScriptParameterDto } from '~/domain/models/dto/param
 import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
 import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
 import type { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import type { BacktestPortfolioDto } from '~/domain/models/dto/backtest-portfolio-dto'
 import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
 import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-forward-validation-overview-dto'
@@ -122,6 +123,10 @@ export class BacktestApplication {
 
   describeExecution(executionDto: BacktestExecutionDto): BacktestExecutionOverviewDto {
     return this.backtestService.describeExecution(executionDto)
+  }
+
+  splitPortfolioEqually(portfolioDto: BacktestPortfolioDto): BacktestPortfolioDto {
+    return this.backtestService.splitPortfolioEqually(portfolioDto)
   }
 
   listParameterSweepFieldOptions(

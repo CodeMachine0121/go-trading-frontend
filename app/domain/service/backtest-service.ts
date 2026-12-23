@@ -45,8 +45,10 @@ import type { WalkForwardValidationOverviewDto } from '~/domain/models/dto/walk-
 import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
 import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
 import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import { BacktestPortfolioDto } from '~/domain/models/dto/backtest-portfolio-dto'
 import { DcaAccumulationDto } from '~/domain/models/dto/dca-accumulation-dto'
 import { ExecutionModeDomain } from '~/domain/models/domains/execution-mode-domain'
+import { BacktestPortfolioDomain } from '~/domain/models/domains/backtest-portfolio-domain'
 import { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
 import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 import { EXECUTION_MODES } from '~/domain/models/vo/execution-mode-vo'
@@ -254,12 +256,18 @@ export class BacktestService {
 
   /** 沒特別挑時怎麼操作。畫面不自己指定預設值。 */
   defaultExecution(): BacktestExecutionDto {
-    return new BacktestExecutionDto(new ExecutionModeDomain(null).value, DEFAULT_DCA_ACCUMULATION)
+    return new BacktestExecutionDto(
+      new ExecutionModeDomain(null).value, DEFAULT_DCA_ACCUMULATION, new BacktestPortfolioDto(false, []))
   }
 
   /** 照這一次的執行設定，表單該問哪幾格。 */
   describeExecution(executionDto: BacktestExecutionDto): BacktestExecutionOverviewDto {
     return new BacktestExecutionDomain(executionDto).toOverviewDto()
+  }
+
+  /** 投資組合裡每個標的一樣重。 */
+  splitPortfolioEqually(portfolioDto: BacktestPortfolioDto): BacktestPortfolioDto {
+    return new BacktestPortfolioDomain(portfolioDto).splitEqually()
   }
 
   /** 信號種類的算式能回傳什麼——三個值，排成一張對照表。 */

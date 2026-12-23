@@ -23,6 +23,7 @@ import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forwar
  */
 export class TradingStrategyBacktestRequestDomain {
   readonly tradingStrategyId: number
+  /** 重演投資組合時用不到它。 */
   readonly symbol: string
   readonly startTime: Date
   readonly endTime: Date
@@ -56,17 +57,19 @@ export class TradingStrategyBacktestRequestDomain {
         '請先存下這一份交易策略，才能拿它重演', 'Save this trading strategy before replaying it'))
     }
 
+    const conditionsDomain = new BacktestConditionsDomain(requestDto)
+    this.execution = conditionsDomain.execution
+
+    // 投資組合自己說有哪些標的，那時這一格不在畫面上。
     const normalizedSymbol = requestDto.symbol.trim()
-    if (normalizedSymbol === '') {
+    if (normalizedSymbol === '' && this.execution.portfolio === null) {
       throw new BacktestFieldError('symbol', new LocalizedTextVo('請指定交易標的', 'Symbol is required'))
     }
 
     // 兩種重演共有的那六組條件，一句問完。交易模式傳 null——**這條路問不到它**：
     // 它是那一份交易策略自己記著的，這張表單看不到。所以「現貨開不了槓桿」
     // 那一條由後端回答，回來的拒絕會標在同一組旁邊。
-    const conditionsDomain = new BacktestConditionsDomain(requestDto)
     conditionsDomain.validate()
-    this.execution = conditionsDomain.execution
 
     this.tradingStrategyId = requestDto.tradingStrategyId
     this.symbol = normalizedSymbol

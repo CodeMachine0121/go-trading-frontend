@@ -41,13 +41,13 @@ Expected outcomes are pinned from PRD.md Sections 3 and 4 and from the trading s
 | C29 | US-04 | Portfolio in DCA | No combined comparison; each line has its own costs and reduction | Done |
 | C30 | US-04 | Closed trade, purchase, deposit of 2330 | Each line shows 2330 | Done |
 | C31 | US-04 | Portfolio run; failed portfolio run | "Portfolio · 0050, 2330, 2454"; the reason names 2454 | Done |
-| C32 | US-02 | 50/30/20 of three symbols | One request; no `symbol`; weights "0.5", "0.3", "0.2" | Pending |
-| C33 | US-02 | Totals 99.9, 100.1, 99.89, 100.11 | Sent, sent, refused naming 99.89%, refused naming 100.11% | Pending |
-| C34 | US-02 | 2330 at 0, blank, negative | Refused: the weight of 2330 must be greater than zero | Pending |
-| C35 | US-02 | No symbols; eleven symbols; a repeated symbol | Refused next to the symbols | Pending |
-| C36 | US-02 | Ten chosen; 2330 chosen and picked again | Cannot be added | Pending |
-| C37 | US-02 | 0050 (Taiwan) with BTCUSDT (crypto); a market not known | Refused: one market; an unknown market is left to the service | Pending |
-| C38 | US-02 | Equal split of 1–10 symbols | Each `100 ÷ n` to two decimals, always within tolerance; three read 33.33 and 99.99% | Pending |
-| C39 | US-02 | Portfolio on single position | No validation start or sweep; capital and sizing stay; a note says amounts are for the whole portfolio | Pending |
-| C40 | US-02 | The service refuses weights, symbols, signal sources | Next to the weights; next to the symbols; next to the symbols | Pending |
-| C41 | US-05 | Neither mode nor portfolio touched | The request body is unchanged, with no new key | Pending |
+| C32 | US-02 | 50/30/20 of three symbols | One request; no `symbol`; weights "0.5", "0.3", "0.2" | Done |
+| C33 | US-02 | Totals 99.9, 100.1, 99.89, 100.11 | Sent, sent, refused naming 99.89%, refused naming 100.11% | Done |
+| C34 | US-02 | 2330 at 0, blank, negative | Refused: the weight of 2330 must be greater than zero | Done |
+| C35 | US-02 | No symbols; eleven symbols; a repeated symbol | Refused next to the symbols | Done |
+| C36 | US-02 | Ten chosen; 2330 chosen and picked again | Cannot be added | Done |
+| C37 | US-02 | 0050 (Taiwan) with BTCUSDT (crypto); a market not known | Refused: one market; an unknown market is left to the service | Done |
+| C38 | US-02 | Equal split of 1–10 symbols | Each `100 ÷ n` to two decimals, always within tolerance; three read 33.33 and 99.99% | Done |
+| C39 | US-02 | Portfolio on single position | No validation start or sweep; capital and sizing stay; a note says amounts are for the whole portfolio | Done |
+| C40 | US-02 | The service refuses weights, symbols, signal sources | Next to the weights; next to the symbols; next to the symbols | Done |
+| C41 | US-05 | Neither mode nor portfolio touched | The request body is unchanged, with no new key | Done |

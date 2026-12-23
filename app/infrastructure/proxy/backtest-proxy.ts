@@ -121,6 +121,17 @@ function replayTimingBody(
   }
 }
 
+/** 重演哪些標的：一個標的，或一整個投資組合，**只送其中一種**。權重以字串送出，它是精確小數。 */
+function replayedSymbolsBody(
+  requestDomain: BacktestRequestDomain | TradingStrategyBacktestRequestDomain,
+): BackendRequestBody {
+  const { portfolio } = requestDomain.execution
+
+  return portfolio === null
+    ? { symbol: requestDomain.symbol }
+    : { portfolio: { symbols: portfolio.symbols, weights: portfolio.weights.map(weight => weight.toString()) } }
+}
+
 /**
  * 錢怎麼進場、怎麼出場那一段：單一倉位說本金、押多少、停在哪裡與兩邊的費率；
  * 定期定額累積說投入與分批，**其餘一個都不送**——交易服務收到就拒絕。
@@ -245,6 +256,10 @@ const BACKTEST_FIELD_TRANSLATIONS: Readonly<Record<string, BacktestField>> = {
   'orderSizing': 'orderSizingValue',
   'orderSizing.mode': 'orderSizingValue',
   'orderSizing.value': 'orderSizingValue',
+  // 投資組合的那兩格。整組被拒絕時標在標的那一格。
+  'portfolio': 'portfolioSymbols',
+  'portfolio.symbols': 'portfolioSymbols',
+  'portfolio.weights': 'portfolioWeights',
 }
 
 /**
@@ -286,7 +301,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
   /** 重演一支腳本的 body——現貨與合約兩個入口收的是同一份。 */
   private scriptReplayBody(backtestRequestDomain: BacktestRequestDomain) {
     return {
-      symbol: backtestRequestDomain.symbol,
+      ...replayedSymbolsBody(backtestRequestDomain),
       aggregationInterval: backtestRequestDomain.aggregationInterval.value,
       startTime: backtestRequestDomain.startTime.toISOString(),
       endTime: backtestRequestDomain.endTime.toISOString(),
@@ -362,7 +377,7 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
   /** 重演一份交易策略的 body——現貨與合約兩個入口收的是同一份。 */
   private tradingStrategyReplayBody(requestDomain: TradingStrategyBacktestRequestDomain) {
     return {
-      symbol: requestDomain.symbol,
+      ...replayedSymbolsBody(requestDomain),
       startTime: requestDomain.startTime.toISOString(),
       endTime: requestDomain.endTime.toISOString(),
       ...moneyBody(requestDomain),

@@ -4,6 +4,7 @@ import { BacktestApplication } from '~/application/backtest-application'
 import { BacktestService } from '~/domain/service/backtest-service'
 import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import { buildExecution, buildPortfolio } from '../fixtures/backtest-execution'
 import { buildBacktestRunProxy } from '../fixtures/backtest-run'
 
 function buildState() {
@@ -17,7 +18,8 @@ function buildState() {
   return {
     ...state,
     choose: (mode: ExecutionMode) => {
-      state.execution.value = new BacktestExecutionDto(mode, state.execution.value.dcaAccumulation)
+      state.execution.value = new BacktestExecutionDto(
+        mode, state.execution.value.dcaAccumulation, state.execution.value.portfolio)
     },
   }
 }
@@ -36,6 +38,7 @@ describe('useBacktestExecution', () => {
         orderSizingMode: 'fixedAmount',
         orderSizingValue: '5000',
       },
+      portfolio: { enabled: false, holdings: [] },
     })
     expect(overview.value.accumulates).toBe(false)
     expect(fillTiming.value).toBe('close')
@@ -62,5 +65,16 @@ describe('useBacktestExecution', () => {
 
     choose('dcaAccumulation')
     expect(fillTiming.value).toBe('close')
+  })
+
+  it('平均分配只換掉權重，其餘照舊', () => {
+    const { execution, overview, splitPortfolioEqually } = buildState()
+    execution.value = buildExecution('dcaAccumulation', {}, buildPortfolio(['0050', '10'], ['2330', ''], ['2454', '']))
+
+    splitPortfolioEqually()
+
+    expect(execution.value).toEqual(
+      buildExecution('dcaAccumulation', {}, buildPortfolio(['0050', '33.33'], ['2330', '33.33'], ['2454', '33.33'])))
+    expect(overview.value.portfolio).toEqual({ totalWeightText: '99.99%', weightsAreBalanced: true, canAddSymbol: true })
   })
 })

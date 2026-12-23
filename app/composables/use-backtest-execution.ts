@@ -1,4 +1,5 @@
 import type { BacktestApplication } from '~/application/backtest-application'
+import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
 import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 
 /**
@@ -19,5 +20,11 @@ export function useBacktestExecution(backtestApplication: BacktestApplication) {
     },
   })
 
-  return { execution, overview, fillTiming }
+  function splitPortfolioEqually() {
+    const { executionMode, dcaAccumulation, portfolio } = execution.value
+    execution.value = new BacktestExecutionDto(
+      executionMode, dcaAccumulation, backtestApplication.splitPortfolioEqually(portfolio))
+  }
+
+  return { execution, overview, fillTiming, splitPortfolioEqually }
 }

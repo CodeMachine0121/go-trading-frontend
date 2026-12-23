@@ -61,7 +61,8 @@
 | `DcaPlanDomain` | Domain model | Parses and validates `DcaAccumulationDto`; exposes the parsed values. Same name as the service's | US-01 refusals |
 | `BacktestPortfolioDomain` | Domain model | Validates holdings; total weight; whether a symbol can be added; `splitEqually()`; weights as fractions | US-02 |
 | `BacktestExecutionDomain` | Domain model | Answers `accumulates`, `isPortfolio`, `allowsSegmentsAndSweeps`, `defaultFillTiming`; exposes the `dcaPlan` and `portfolio` in use (`null` otherwise), which validate themselves; `toOverviewDto()`. Accepts `null` and then behaves as single position | US-01, US-02, US-05 |
-| `BacktestExecutionOverviewDto` | DTO | What the form shows: the four answers above, the mode's one-line description, `asksTrancheAmount`, `totalWeightPercentage` (text), `weightsAreBalanced`, `canAddSymbol` | US-01, US-02 |
+| `BacktestExecutionOverviewDto` | DTO | What the form shows: the four answers above, the mode's one-line description, `asksTrancheAmount`, and `portfolio` (a `BacktestPortfolioOverviewDto`, `null` for one symbol) | US-01, US-02 |
+| `BacktestPortfolioOverviewDto` | DTO | `totalWeightText`, `weightsAreBalanced`, `canAddSymbol` | US-02 |
 
 `BacktestApplication` gains four methods, each a pass-through to `BacktestService`:
 

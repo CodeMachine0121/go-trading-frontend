@@ -1,4 +1,5 @@
 import type { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
+import type { BacktestPortfolioOverviewDto } from '~/domain/models/dto/backtest-portfolio-overview-dto'
 import type { FillTiming } from '~/domain/models/vo/fill-timing-vo'
 
 /** DTO：照這一次的執行設定，表單該問哪幾格。畫面照它顯示，不自己比對執行模式。 */
@@ -14,5 +15,7 @@ export class BacktestExecutionOverviewDto {
     public readonly defaultFillTiming: FillTiming,
     /** 選著的那一種買法要不要另外填一筆金額。 */
     public readonly asksTrancheAmount: boolean,
+    /** 投資組合的即時說明；只重演一個標的時是 `null`，那時問的是交易標的那一格。 */
+    public readonly portfolio: BacktestPortfolioOverviewDto | null,
   ) {}
 }

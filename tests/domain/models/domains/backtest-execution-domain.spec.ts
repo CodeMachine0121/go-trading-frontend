@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
-import { buildExecution } from '../../../fixtures/backtest-execution'
+import { BacktestPortfolioDto } from '~/domain/models/dto/backtest-portfolio-dto'
+import { buildExecution, buildPortfolio } from '../../../fixtures/backtest-execution'
 
 describe('BacktestExecutionDomain', () => {
   it.each([
@@ -31,5 +32,26 @@ describe('BacktestExecutionDomain', () => {
       defaultFillTiming: 'nextOpen',
       asksTrancheAmount,
     })
+  })
+
+  it.each(['singlePosition', 'dcaAccumulation'] as const)('%s 的投資組合：切分與掃描都不能用', (mode) => {
+    const execution = new BacktestExecutionDomain(
+      buildExecution(mode, {}, buildPortfolio(['0050', '60'], ['2330', '30'])))
+
+    expect(execution.portfolio?.symbols).toEqual(['0050', '2330'])
+    expect(execution.toOverviewDto()).toMatchObject({
+      accumulates: mode === 'dcaAccumulation',
+      allowsSegmentsAndSweeps: false,
+      portfolio: { totalWeightText: '90%', weightsAreBalanced: false, canAddSymbol: true },
+    })
+  })
+
+  it('投資組合關著時，挑過的標的不算數', () => {
+    const { holdings } = buildPortfolio(['0050', '100'])
+    const execution = new BacktestExecutionDomain(
+      buildExecution('singlePosition', {}, new BacktestPortfolioDto(false, holdings)))
+
+    expect(execution.portfolio).toBeNull()
+    expect(execution.toOverviewDto()).toMatchObject({ allowsSegmentsAndSweeps: true, portfolio: null })
   })
 })
