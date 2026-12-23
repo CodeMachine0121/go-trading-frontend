@@ -142,7 +142,7 @@ No one was available to answer, so each question took the conventional answer. W
 | W11 | How is the equity curve kept from being misread? | A note says it includes deposits | A deposit makes it rise without any profit |
 | W12 | Does the page compute anything? | No figure is computed; it only formats what the service reports | Existing rule for every report |
 | W13 | Is the correlation matrix coloured? | No | The numbers suffice, and a colour would suggest good or bad |
-| W14 | Can a DCA run be told apart in the list before opening it? | Not in this release | The service's list does not say which execution mode a run used |
+| W14 | Can a DCA run be told apart in the list before opening it? | Yes: its line starts with "DCA accumulation" | The service now says the execution mode on every run. Single-position runs stay unmarked, so existing lines do not change |
 | W15 | Split-adjusted prices? | No screen change | The service adjusts; charts keep recorded prices. Dividends are out of scope by product decision |
 
 ## Out of Scope

@@ -3,7 +3,7 @@
 **Status:** Confirmed (autonomous run; decisions are W1–W15 in `BRIEF.md` and §8)
 **Source PRD:** `.sdd/2026-12-23-backtest-smart-dca-portfolio/PRD.md`
 **Tech context:** Nuxt 3 / Vue 3 · TypeScript strict · Clean / Onion (`.vue` → Application → Domain ← Proxy) · `decimal.js` · Vitest
-**Backend contract:** go-trading, same feature folder, `ARCH.md` §5 (read at commit `fd7f0ba`; portfolio part designed there but not yet committed)
+**Backend contract:** go-trading, same feature folder, `ARCH.md` §5 (rechecked field by field, document and code, at commit `0041d77`, after its review round 2)
 
 ---
 
@@ -22,17 +22,17 @@
 | `domain/models/vo` | **Add** `execution-mode-vo`, `deposit-interval-vo`, `order-sizing-mode-vo` | Literal unions with their ordered value lists |
 | `domain/models/vo/backtest-rule-vo.ts` | **Modify** | Add `DCA_BACKTEST_RULES`; the two existing lists stay |
 | `domain/models/dto` | **Add** input, overview and report DTOs (§3). **Modify** the two request DTOs, `ClosedTradeDto`, `BacktestSummaryDto`, `BacktestResultSectionDto` | All additions are optional trailing constructor parameters |
-| `domain/models/entities` | **Add** `backtest-dca-report.ts`, `backtest-portfolio-report.ts`. **Modify** `backtest.ts` | Report blocks as nullable trailing fields; `ClosedTrade.symbol` |
+| `domain/models/entities` | **Add** `backtest-dca-report.ts`, `backtest-portfolio-report.ts`. **Modify** `backtest.ts`, `backtest-run.ts` | Report blocks as nullable trailing fields; `ClosedTrade.symbol`; `BacktestRun.executionMode` |
 | `domain/models/domains` | **Add** §3. **Modify** `BacktestConditionsDomain`, both request domains, `BacktestDomain`, `BacktestRunDomain` | Validation, formatting, list wording |
 | `domain/errors/backtest-field-error.ts` | **Modify** | New `BacktestField` values (§5.3) |
 | `domain/service`, `application` | **Modify** `BacktestService`, `BacktestApplication` | Form questions (§3.2) and the mode argument of `listBacktestRules` |
-| `infrastructure/proxy` | **Modify** `backtest-proxy.ts`, `backtest-result-wire.ts`. **Add** `backtest-dca-report-wire.ts`, `backtest-portfolio-report-wire.ts` | Body, field translations, report parsing |
+| `infrastructure/proxy` | **Modify** `backtest-proxy.ts`, `backtest-result-wire.ts`, `backtest-run-wire.ts`. **Add** `backtest-dca-report-wire.ts`, `backtest-portfolio-report-wire.ts` | Body, field translations, report parsing, the run's execution mode |
 | `composables` | **Add** `use-backtest-execution.ts` | Form state shared by both panes |
 | `components/molecules` | **Add** §3.4. **Modify** `BacktestConditionFields`, `BacktestSummaryCard`, `BacktestTradeTable` | Inputs and report blocks |
 | `components/organisms` | **Modify** `StrategyScriptBacktestPane`, `TradingStrategyBacktestPane`, `BacktestResultSections` | Wiring |
 | `locales/{traditional-chinese,english}/backtest.ts` | **Modify** | New `execution`, `portfolio`, `dcaReport`, `portfolioReport` groups |
 | `submitContract*` methods, `ContractBacktestTermsDomain` | **Not touched** | The panes pass `null` for execution on a contract account |
-| `BacktestRunProxy`, `backtest-run-wire.ts`, `BacktestRunDetailDialog`, run list and polling | **Not touched** | The report is still one `Backtest`. It has neither `windows` nor `cells`, so today's dispatch already sends it to `toBacktest` |
+| `BacktestRunProxy`, `BacktestRunDetailDialog`, run list and polling | **Not touched** | The report is still one `Backtest`. It has neither `windows` nor `cells`, so today's dispatch already sends it to `toBacktest` |
 | Sweep, heatmap, walk-forward, risk-ratio and buy-and-hold models | **Not touched** | Refused in these modes, or unchanged in meaning |
 | Bot symbol and capital-allocation fields | **Not reused** | Bound to bot page DTOs and wording; a bot may leave money unallocated, a portfolio may not |
 | Charts, trade journals, assistant, `dependencies.ts` | **Not touched** | Out of scope; no new proxy or service |
@@ -56,13 +56,16 @@
 
 | Name | Kind | Responsibility | Satisfies |
 | :--- | :--- | :--- | :--- |
+| `ExecutionModeDomain` | Domain model | One mode: whether it accumulates, its default fill timing, its name. Reads an unknown or missing mode as single position. Shared by the form's options and the run list, so the name has one source | US-01, US-03 |
+| `DecimalTextDomain` | Domain model | A number as typed: its exact decimal, or not a number when blank or unreadable | US-01, US-02 |
 | `DcaPlanDomain` | Domain model | Parses and validates `DcaAccumulationDto`; exposes the parsed values. Same name as the service's | US-01 refusals |
 | `BacktestPortfolioDomain` | Domain model | Validates holdings; total weight; whether a symbol can be added; `splitEqually()`; weights as fractions | US-02 |
-| `BacktestExecutionDomain` | Domain model | Answers `accumulates`, `isPortfolio`, `allowsSegmentsAndSweeps`, `defaultFillTiming`; `validate()`; `toOverviewDto()`. Accepts `null` and then behaves as single position | US-01, US-02, US-05 |
-| `BacktestExecutionOverviewDto` | DTO | What the form shows: the three answers above, `asksTrancheAmount`, `totalWeightPercentage` (text), `weightsAreBalanced`, `canAddSymbol` | US-01, US-02 |
+| `BacktestExecutionDomain` | Domain model | Answers `accumulates`, `isPortfolio`, `allowsSegmentsAndSweeps`, `defaultFillTiming`; exposes the `dcaPlan` and `portfolio` in use (`null` otherwise), which validate themselves; `toOverviewDto()`. Accepts `null` and then behaves as single position | US-01, US-02, US-05 |
+| `BacktestExecutionOverviewDto` | DTO | What the form shows: the four answers above, `asksTrancheAmount`, `totalWeightPercentage` (text), `weightsAreBalanced`, `canAddSymbol` | US-01, US-02 |
 
-`BacktestApplication` gains three methods, each a pass-through to `BacktestService`:
+`BacktestApplication` gains four methods, each a pass-through to `BacktestService`:
 
+- `listExecutionModeOptions(): ExecutionModeOptionDto[]`
 - `defaultExecution(): BacktestExecutionDto` — the starting values of W2.
 - `describeExecution(execution): BacktestExecutionOverviewDto`
 - `splitPortfolioEqually(portfolio): BacktestPortfolioDto`
@@ -74,7 +77,7 @@
 | Name | Kind | Responsibility | Satisfies |
 | :--- | :--- | :--- | :--- |
 | `BacktestDcaReport` with `DcaBaselineComparison`, `DcaMonthlyStat`, `DcaDeposit`, `DcaOrder` | Entity | The service's block as is; `toDomain()` | US-03 |
-| `BacktestPortfolioReport` with `PortfolioSymbolResult` | Entity | As is; keeps only the summary figures a symbol line shows; `toDomain()` | US-04 |
+| `BacktestPortfolioReport` with `PortfolioSymbolResult` | Entity | As is; keeps only the summary figures a symbol line shows. `portfolio.weights` is not kept: each symbol result carries its own weight; `toDomain()` | US-04 |
 | `BacktestFigureDomain` | Domain model | One figure (`Decimal \| number`) in the scorecard's style: `amount()`, `price()`, `percentage()`, `signedPercentage()`, `tone()`. Shared by the three models below, so they cannot drift | US-03, US-04 |
 | `DcaBaselineComparisonDomain` | Domain model | The four comparison figures, "N/A" and colour. Used by the DCA report and by symbol lines | US-03, US-04 |
 | `BacktestDcaReportDomain` | Domain model | → `BacktestDcaReportDto`; "cannot be computed", "N/A", purchase reasons | US-03 |
@@ -96,7 +99,7 @@
 | `PortfolioSymbolResultTable` | Molecule | One line per symbol; three cost columns when accumulating |
 | `PortfolioCorrelationMatrix` | Molecule | Table with symbols on both edges |
 
-Select labels come from the locale catalogue, as in `WalkForwardValidationFields`. Labels inside reports come from the domain, as in `BacktestDomain`. Wide tables scroll inside their own wrapper.
+Select labels come from the locale catalogue, as in `WalkForwardValidationFields`; the execution mode's come from the domain, as fill timing's do, because the run list says the same names. Labels inside reports come from the domain, as in `BacktestDomain`. Wide tables scroll inside their own wrapper.
 
 ---
 
@@ -123,7 +126,7 @@ Select labels come from the locale catalogue, as in `WalkForwardValidationFields
 | Both request DTOs | `execution: BacktestExecutionDto \| null = null` as the last parameter |
 | `BacktestConditionsDomain.validate()` | Builds the execution domain. Order follows the form: portfolio → time range → validation start (if allowed) → DCA plan **or** capital, sizing and exit levels → transaction costs → slippage |
 | `BacktestRequestDomain`, `TradingStrategyBacktestRequestDomain` | Expose `execution: BacktestExecutionDomain`. The "symbol is required" check applies to one symbol only. `validationStartTime`, `parameterSweep` and `walkForwardValidation` become `null` when not allowed, **before** they are parsed or validated |
-| `BacktestConditionFields` | Optional `v-model:execution` and `executionOverview`; without them (contract) it renders exactly today's form. Adds the mode select and portfolio switch, shows the two new molecules, and hides conditions by the overview |
+| `BacktestConditionFields` | `v-model:execution` and `executionOverview`; on a contract account it ignores them and renders exactly today's form. Adds the mode select and portfolio switch, shows the two new molecules, and hides conditions by the overview |
 | Both panes | Use the composable. A computed **effective axes** list is empty when sweeps are not allowed; it replaces `parameterSweepAxes` in the overview, `sweptFields`, the button label, walk-forward and the request. Pass `null` execution on a contract account |
 
 Without the effective-axes step, a hidden sweep would still disable the slippage input and block sending through the walk-forward check.
@@ -138,7 +141,7 @@ Without the effective-axes step, a hidden sweep would still disable the slippage
 | `BacktestResultSectionDto` | Trailing `dcaReport` and `portfolioReport` DTOs, `null` by default |
 | `BacktestResultSections` | Order: cash-flow card → scorecard → curve (with the "includes deposits" note) → monthly table → symbol table → correlation → purchases and deposits, **or** closed trades |
 | `BacktestTradeTable` | `showSymbol = false`; adds the column |
-| `BacktestRunDomain.description` | A `symbol` containing a comma is a portfolio: "投資組合 · 0050、2330、2454" / "Portfolio · 0050, 2330, 2454". A trading symbol never contains a comma |
+| `BacktestRunDomain.description` | A `symbol` containing a comma is a portfolio: "投資組合 · 0050、2330、2454" / "Portfolio · 0050, 2330, 2454". A trading symbol never contains a comma, so a portfolio of one symbol reads like that symbol. A DCA run starts with "定期定額累積" / "DCA accumulation"; a single position gets no mark |
 
 `BacktestRunDomain.outcome` needs no change: the service reports the time-weighted return, the drawdown and the purchase count in the existing three fields.
 
@@ -231,6 +234,11 @@ Source: `GET /backtest-runs/:id` → `result`. Decimals arrive as strings and go
 - Every array is read with `?? []`, as today.
 - An unknown `reason` is shown as it came, so a newer service does not break the page.
 - Final equity in the cash-flow card is `summary.finalEquity`.
+- `monthlyStats[].avgEntryPrice` is null in every month of a portfolio, and in a month without purchases.
+
+### 5.5 Run row
+
+Every run object (list row, submit answer, cancel answer, detail) carries `executionMode`: `singlePosition` or `dcaAccumulation`, never null. It is read as optional, so an older service's run reads as single position.
 
 ---
 
@@ -264,8 +272,8 @@ flowchart TD
 
 - **Most likely next requirement:** another tranche rule or deposit day. Add the value to its VO, a label to both locales, and its rule to `DcaPlanDomain`.
 - **Sweeping a DCA or portfolio:** once the service accepts it, change `allowsSegmentsAndSweeps`. Nothing else decides it.
-- **Another execution mode:** add a column to §4.1 inside `BacktestExecutionDomain`.
-- **Do not hardcode** `executionMode ===` outside `BacktestExecutionDomain`, or the 10-symbol limit outside `BacktestPortfolioDomain`.
+- **Another execution mode:** add it to its VO and `ExecutionModeDomain`, and a column to §4.1 inside `BacktestExecutionDomain`.
+- **Do not hardcode** `executionMode ===` outside `ExecutionModeDomain`, or the 10-symbol limit outside `BacktestPortfolioDomain`.
 - **Known debt:** `BacktestDomain` keeps its private formatting methods next to `BacktestFigureDomain`. Merging them belongs in a change that is allowed to touch the single-position report.
 
 ### 7.2 Suggested order
@@ -277,7 +285,6 @@ Each step ships on its own.
 3. **Portfolio report and list wording.**
 4. **Portfolio form.**
 
-Steps 3 and 4 need the service's portfolio commit; compare §5 with it first.
 
 ### 7.3 Tests
 
@@ -286,7 +293,7 @@ Steps 3 and 4 need the service's portfolio commit; compare §5 with it first.
 | `backtest-execution-domain.spec` | The §4.1 table; `null` behaves as single position |
 | `dca-plan-domain.spec`, `backtest-portfolio-domain.spec` | Every refusal and boundary, including 99.9 / 100.1 / 99.89 / 100.11 and equal splits of 1–10 |
 | `backtest-dca-report-domain.spec`, `backtest-portfolio-report-domain.spec`, `backtest-figure-domain.spec` | Formats, nulls, colours |
-| `backtest-run-domain.spec` | Portfolio wording |
+| `backtest-run-domain.spec` | Portfolio and DCA wording |
 | `backtest-proxy-execution.spec` | Bodies of all four combinations on both endpoints (absent keys, explicit `fillTiming: "close"`, numeric day count); refusals |
 | `backtest-run-proxy.spec` | Reports with and without each block |
 | Pane specs | Switching modes keeps values; a hidden sweep does not block; the contract form is unchanged; the `signalSources` message is visible |
@@ -316,6 +323,7 @@ Steps 3 and 4 need the service's portfolio commit; compare §5 with it first.
 | US-03 first-day comparison; paid more; never bought | `DcaBaselineComparisonDomain`, `DcaOrderTable` |
 | US-03 monthly statement; purchase reason; deposits listed | `BacktestDcaReportDomain`, the three DCA tables |
 | US-03 figures that need a sale are left out | `showsSinglePositionFigures`, `BacktestResultSections` |
+| US-03 list tells DCA runs apart; stored run in the list | `BacktestRun.executionMode`, `ExecutionModeDomain`, `BacktestRunDomain.description` |
 | US-04 completed portfolio; correlation not measured | `BacktestPortfolioReportDomain`, `PortfolioSymbolResultTable`, `PortfolioCorrelationMatrix`, existing scorecard |
 | US-04 portfolio in DCA accumulation | Null baseline in the combined block; `DcaBaselineComparisonDomain` per symbol |
 | US-04 every line says its symbol | `ClosedTrade.symbol`, `showSymbol` on the tables |
@@ -326,8 +334,7 @@ Steps 3 and 4 need the service's portfolio commit; compare §5 with it first.
 
 ## 8. Risks & Open Decisions
 
-- **The list cannot show the execution mode.** The run row carries no such field, so a DCA run looks like any other until opened. If the service adds `executionMode` to the run, `BacktestRunDomain.description` is the only place to change.
-- **Portfolio contract not yet committed.** §5 follows the service's design document. Its half-finished code was checked for field names and types only and agrees.
+- **Limits only the service knows.** The joined symbol names of a portfolio may take at most 255 characters. Ten real symbols never reach it; a refusal would appear next to the portfolio's symbols.
 - **Deployment order.** An older service would ignore the new keys. A DCA request would then fail on the missing initial capital, but a single-position portfolio would fail only on the missing symbol. Deploy the service first.
 - **The service's refusals are in Traditional Chinese only**, as for every existing field. The client-side checks cover the common cases in both languages.
 - **Market dates.** Purchases and deposits are shown in the user's display time zone, like closed trades. A month line uses the market's own month, so a deposit near midnight can show a neighbouring date.

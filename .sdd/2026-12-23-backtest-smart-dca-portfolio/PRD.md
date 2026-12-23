@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD) — Smart DCA & Portfolio Backtest (Web)
 
 **Status:** Finalized (autonomous run; assumptions W1–W15 are in `BRIEF.md`)
-**Version:** v1.0
+**Version:** v1.1 — the run list tells DCA runs apart; rechecked against the trading service's final contract
 **Owner:** James Hsueh
 **Stakeholders:** Engineering, QA
 
@@ -258,6 +258,22 @@ Scenario: Figures that need a sale are left out
   When I open a DCA accumulation run
   Then initial capital, total return, win rate, trade count, trade statistics and closed trades are not shown
   And the equity curve carries a note that it includes deposits
+
+Scenario Outline: The list tells DCA runs apart
+  Given a run of <symbols> in <mode> on daily candles
+  When I look at my backtests
+  Then it reads "<reading>"
+
+  Examples:
+    | symbols    | mode             | reading                                             |
+    | 0050       | DCA accumulation | DCA accumulation · 0050 · 1 day                     |
+    | 0050, 2330 | DCA accumulation | DCA accumulation · Portfolio · 0050, 2330 · 1 day   |
+    | 0050       | single position  | 0050 · 1 day                                        |
+
+Scenario: A run stored before this release in the list
+  Given a run whose execution mode the trading service does not say
+  When I look at my backtests
+  Then it reads like a single-position run
 ```
 
 ### US-04 — [priority: P2] Read a portfolio report
@@ -335,6 +351,8 @@ Scenario: Opening a single-position run
   - Trading service unreachable, too many active runs, time allowance spent, cancelled: as every other backtest.
   - Switching mode or portfolio while a run is being sent does not change what was sent.
   - The symbol list cannot be loaded: the existing notice is shown.
+  - A portfolio of one symbol reads like that single symbol in the list; its report still shows the portfolio parts.
+  - A month without purchases, and every month of a portfolio, has no average cost: it reads "N/A".
 
 ---
 
@@ -361,7 +379,7 @@ Scenario: Opening a single-position run
 ## 7. Dependencies & Risks
 
 - **External Dependencies:** the trading service's release of the same feature must be deployed first. US-01 and US-03 need its accumulation part; US-02 and US-04 need its portfolio part.
-- **Known Risks:** the list cannot tell a DCA run from a single-position run (W14); the service's refusals are written in Traditional Chinese only, as today.
+- **Known Risks:** the service's refusals are written in Traditional Chinese only, as today.
 
 ---
 

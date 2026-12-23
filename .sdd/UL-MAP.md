@@ -257,11 +257,11 @@
 | 重演逾時 | `BacktestTimeAllowanceSpentError` | 這一次沒在時間內跑完 | 交易服務說整次重演沒在允許時間內跑完：**沒有成績單**，建議縮短期間或改用粗一點的彙總刻度。與算式失敗、請求被拒、後端壞了分開說 | Confirmed |
 | 執行模式 | *(尚未實作)* `BacktestExecutionDomain` | 執行模式／Execution mode | 沿用後端：一次現貨回測怎麼用錢。**單一倉位**（預設）或**定期定額累積**。兩張現貨回測表單都有這一格，合約的沒有。換模式時用不到的條件收起來、**不送出、也不清掉已填的字** | Archeology |
 | 定期定額累積 | *(尚未實作)* `DcaPlanDomain` | 定期定額累積／DCA accumulation | 沿用後端：從零開始、只靠定期入金、只買不賣。沒有初始資金、每次開倉押多少、出場價位、出場成本、驗證起點、參數掃描與滾動驗證。成交時點從「下一格開盤成交」開始，而且一定送出 | Archeology |
-| 定期入金 | *(尚未實作)* `DcaAccumulationDto.depositAmount`／`depositInterval` | 每期入金／Deposit per period | 沿用後端：每月或每週第一個交易日存進的固定金額，必須大於零。入金日只有一種，畫面用一句話說，不問 | Archeology |
+| 定期入金 | *(尚未實作)* `DcaAccumulationDto.depositAmount`／`depositInterval` | 每期入金／Deposit amount | 沿用後端：每月或每週第一個交易日存進的固定金額，必須大於零。入金日只有一種，畫面用一句話說，不問 | Archeology |
 | 當期剩餘預算 | *(尚未實作)* `currentMonthRemainingBudget` | 當期剩餘預算／Remaining budget | 沿用後端：這一期入金還沒花掉的部分。每週入金時欄位名仍叫 month，畫面一律說「當期」 | Archeology |
 | 單筆下單金額 | *(尚未實作)* `orderSizing` | 單筆下單金額／Tranche size | 沿用後端：一次買入信號花多少——固定金額，或當期剩餘預算的一半（那時不問金額）。與單一倉位的「每次開倉押多少」是兩件事 | Archeology |
-| 持有中加碼 | *(尚未實作)* `allowScaleIn` | 持有中加碼／Scale in while holding | 沿用後端：已經持有時再聽到買入要不要再買；預設開 | Archeology |
-| 期末強制買進 | *(尚未實作)* `forceDeployDaysBeforeEnd` | 期末強制買進（最後幾個交易日）／Forced period-end purchase | 沿用後端：把當期剩餘預算一次買完的那幾天。零或以上的整數；**留白就是不強制** | Archeology |
+| 持有中加碼 | *(尚未實作)* `allowScaleIn` | 持有中加碼／Scale-in while holding | 沿用後端：已經持有時再聽到買入要不要再買；預設開 | Archeology |
+| 期末強制買進 | *(尚未實作)* `forceDeployDaysBeforeEnd` | 期末強制買進天數／Forced purchase days | 沿用後端：把當期剩餘預算一次買完的那幾天。零或以上的整數；**留白就是不強制** | Archeology |
 | 現金流績效 | *(尚未實作)* `DcaPerformanceCard` | 現金流績效／Cash-flow performance | 定期定額累積的回測點開後的第一塊：累積投入本金、期末市值、時間加權報酬率、資金加權年化報酬率、月勝率與月初定期定額對照 | Archeology |
 | 累積投入本金 | *(尚未實作)* `totalDepositedCapital` | 累積投入本金／Total deposited | 沿用後端：所有定期入金的總和 | Archeology |
 | 時間加權報酬率 | *(尚未實作)* `twr` | 時間加權報酬率（TWR）／Time-weighted return | 沿用後端：入金不算獲利的報酬率。累積模式裡它就是總報酬率，所以成績單不再重寫一次 | Archeology |
