@@ -44,6 +44,45 @@ later rounds and in the Dismissals table.
 
 ---
 
+## Round 2 — PASS
+
+- Date: 2026-12-23
+- Reviewer: Gemini (Antigravity) — fresh context: yes
+- Reviewed: `246306b3a6e62f0ab8f48b302c87c18572fa0c41..04e59c9c2e471277f67548302b0a7c84ceb6e60f` (plus full `main...HEAD` `3637fbb5676df5ca81733db16220b40eecbb8473..04e59c9c2e471277f67548302b0a7c84ceb6e60f` re-audit) · working tree clean
+- Files reviewed: 11 changed since Round 1 (96 total vs `main`, ignored: `.sdd/**`)
+- Scanners: built-in secret scan ran (0) · semgrep / osv-scanner / trivy / gitleaks missing · KEV data: fresh 2026-12-23
+- Ceiling: no external SARIF or dependency scanner installed; security review relies on built-in secret checks and manual Pass B; 0 outside-diff candidates
+- Actively exploited (KEV), anywhere in the repo: none
+
+### Round 1 Finding Verification
+
+| ID | Grade | Status | Verification against Round 1 failing scenario |
+|----|-------|--------|-----------------------------------------------|
+| R1-1 | Important | **fixed** (`fd91f720`) | Removed `novalidate` from `<form>` in `StrategyScriptBacktestPane.vue:286` and `TradingStrategyBacktestPane.vue:236`; added `step="any"` to decimal `<AppInput type="number">` inputs (`BacktestConditionFields.vue`, `BacktestPortfolioFields.vue`, `DcaAccumulationFields.vue`, `ParameterSweepFields.vue`); converted both Retry buttons (`StrategyScriptBacktestPane.vue:450`, `TradingStrategyBacktestPane.vue:390`) to `type="submit"` (matching the mobile dock submit button in `IndicatorCalculationPanel.vue:1029`). Malformed numeric text (`5e`, `2-`, `5%`) on optional inputs now triggers HTML5 `validity.badInput` and blocks submission on every submit path instead of silently degrading to `""` → `0`. **Judgement on `step="any"` on `dca-force-deploy-days-input` (`DcaAccumulationFields.vue:138`):** sound and intentional (`ARCH.md §4.2`); `step="any"` still blocks malformed `badInput` natively while letting `1.5` pass to `DcaPlanDomain.validate()` so the PRD's localized inline whole-number refusal displays next to the field rather than an OS-language browser step-mismatch popup, while `inputmode="numeric"` keeps the integer keypad on mobile. |
+| R1-2 | Nit | **fixed** (`4cef6049`) | `BacktestConditionFields.vue:186-188` computes `accumulates` (`!replaysOnContractAccount && executionOverview.accumulates`) and `allowsSegmentsAndSweeps` (`replaysOnContractAccount || executionOverview.allowsSegmentsAndSweeps`) and uses them across all template conditions (`lines 311, 346, 454, 466, 523, 550`). Mounting `BacktestConditionFields` with `replaysOnContractAccount: true` and an accumulating `executionOverview` now ignores execution settings and renders the exact contract form (`tests/components/molecules/BacktestConditionFields.spec.ts`). |
+| R1-3 | Nit | **fixed** (`a0f2536e`) | `BacktestConditionFields.vue:135,229` gives `BacktestPortfolioFields` its own `portfolioSymbol = ref(symbol.value)` model so picking and adding portfolio symbols leaves the pane's shared single `symbol` untouched (`tests/components/organisms/BacktestPaneExecution.spec.ts:463-472`). |
+| R1-4 | Nit | **fixed** (`2b29a635`) | `PortfolioSymbolResultTable.vue:12,93-102` adds a `v-else-if="showCostComparison"` branch rendering `COST_COMPARISON_COLUMN_COUNT` (3) `<td>` cells with `—`, keeping rows aligned under the 9-column header even when `baselineComparison` is `null` (`tests/components/organisms/BacktestPortfolioResultSections.spec.ts:97-103`). |
+
+### Full `main...HEAD` Re-Audit Notes (Pass A & Pass B)
+
+- **Single-position compatibility (forms, requests, reports):**
+  - Both forms omit `novalidate` as on `main`; `step="any"` on pre-existing decimal inputs fixes pre-existing HTML5 `step="1"` rejection without changing any single-position domain rule or request payload.
+  - Hidden DCA/portfolio/sweep/walk-forward inputs unmount via `v-if` when inactive, so hidden fields never block native HTML5 constraint validation or domain validation.
+  - `BacktestProxy` (`replayedSymbolsBody`, `moneyBody`, `replayTimingBody`) produces byte-for-byte identical payloads for single-position single-symbol requests as on `main`.
+  - All 182 existing single-position specs (`StrategyScriptBacktestPane`, `TradingStrategyBacktestPane`, `backtest-proxy`, `backtest-run-proxy`, `backtest-domain`, `trading-strategy-backtest-request-domain`) pass with zero modified expectations.
+- **`.sdd/REVIEW.md` Fail conditions (all 8 re-checked across `main...HEAD`):** 0 hits — domain has zero outer imports, components never import domain service/proxy directly, DTO boundaries preserved, exact `decimal.js` used for money/prices/weights (and `DecimalInputDomain` non-finite inputs like `Infinity`/`NaN` are rejected by `DcaPlanDomain.validate()` and `BacktestPortfolioDomain.validate()`), no `any`/`@ts-ignore`, class-based models, no swallowed errors, `vi.fn()` mocks, scoped styles only.
+- **Pass B manual security pass:** No sensitive paths touched (`.sdd/REVIEW.md` sensitive paths: 0 modified), no new routes or auth boundaries, zero `v-html` / raw HTML rendering (all backend strings including `order.reason` and `failureReason` use Vue text interpolation; `ORDER_REASON_LABELS` uses `Map`), no new dependencies or pipeline changes, built-in secret scan 0 hits.
+
+### Findings
+
+None — 0 Important, 0 Security, 0 Nit, 0 Pre-existing.
+
+### Spec gaps
+
+- None.
+
+---
+
 ## Dismissals
 
 Human-only. A dismissed `Important` finding no longer blocks.
@@ -56,7 +95,7 @@ Human-only. A dismissed `Important` finding no longer blocks.
 
 ## Summary
 
-- Current verdict: BLOCKED (round 1 of max 3)
-- Open Important: `R1-1`
+- Current verdict: PASS (round 2 of max 3)
+- Open Important: none (`R1-1` fixed in `fd91f720`; nits `R1-2`, `R1-3`, `R1-4` fixed in `4cef6049`, `a0f2536e`, `2b29a635`)
 - Security findings, all rounds: 0 found · 0 fixed · 0 dismissed
 - Pre-existing recorded: 0
