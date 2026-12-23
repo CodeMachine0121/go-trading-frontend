@@ -1,5 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import StrategyScriptBacktestPane from '~/components/organisms/StrategyScriptBacktestPane.vue'
 import TradingStrategyBacktestPane from '~/components/organisms/TradingStrategyBacktestPane.vue'
 import type { IBacktestProxy } from '~/domain/interface/i-backtest-proxy'
@@ -16,6 +16,10 @@ import { buildContractTradingSymbol, buildContractTradingSymbolProxy } from '../
 import { buildTradingSymbol } from '../../fixtures/trading-symbol-application'
 import { buildTimeZone } from '../../fixtures/time-zone'
 import { buildBacktestRun, buildBacktestRunProxy } from '../../fixtures/backtest-run'
+import { BackendServerError } from '~/domain/errors/backend-server-error'
+
+// 掛進文件裡，按鍵才會像瀏覽器那樣先檢查每一格、再送出表單。
+enableAutoUnmount(afterEach)
 
 function buildProxy(): IBacktestProxy {
   return {
@@ -48,6 +52,7 @@ async function mountScriptPane(
   proxy: IBacktestProxy, replaysOnContractAccount = false, tradingSymbols?: readonly TradingSymbol[],
 ) {
   const wrapper = mount(StrategyScriptBacktestPane, {
+    attachTo: document.body,
     props: {
       ...sharedProps(proxy, replaysOnContractAccount, tradingSymbols),
       aggregationIntervalOptions: [new AggregationIntervalDomain('1h').toOptionDto()],
@@ -68,6 +73,7 @@ async function mountStrategyPane(
   proxy: IBacktestProxy, replaysOnContractAccount = false, tradingSymbols?: readonly TradingSymbol[],
 ) {
   const wrapper = mount(TradingStrategyBacktestPane, {
+    attachTo: document.body,
     props: { ...sharedProps(proxy, replaysOnContractAccount, tradingSymbols), tradingStrategyId: 7, savedGeneration: 0 },
   })
   await flushPromises()
@@ -115,9 +121,27 @@ async function chooseMode(wrapper: Pane, mode: string) {
   await control(wrapper, 'backtest-execution-mode-select').setValue(mode)
 }
 
+/** 按下執行回測——瀏覽器自己的檢查因此也算在內。 */
 async function submit(wrapper: Pane) {
-  await wrapper.get('form').trigger('submit')
+  await control(wrapper, 'run-backtest-button').trigger('click')
   await flushPromises()
+}
+
+/**
+ * 打了一段不成數字的字（例如 `5e`）。瀏覽器這時交出來的值是空的，檢查則說這一格不合格——
+ * happy-dom 不會這樣做，所以在這一格上照瀏覽器的樣子補上。回傳的函式把它改回打得對的數字。
+ */
+async function typeMalformedNumber(wrapper: Pane, testId: string) {
+  const { element } = control(wrapper, testId)
+  Object.defineProperty(element, 'value', { configurable: true, get: () => '', set: () => {} })
+  Object.defineProperty(element, 'checkValidity', { configurable: true, value: () => false })
+  await control(wrapper, testId).trigger('input')
+
+  return async (corrected: string) => {
+    Reflect.deleteProperty(element, 'value')
+    Reflect.deleteProperty(element, 'checkValidity')
+    await control(wrapper, testId).setValue(corrected)
+  }
 }
 
 describe.each(PANES)('%s的執行模式', (_, mountPane, submission, contractSubmission) => {
@@ -265,7 +289,6 @@ describe.each(PANES)('%s的執行模式', (_, mountPane, submission, contractSub
     await control(wrapper, 'backtest-rule-guide-button').trigger('click')
 
     expect(document.body.textContent + wrapper.text()).toContain('投入的錢不算獲利')
-    wrapper.unmount()
   })
 
   it('合約帳戶上的重演沒有執行模式，送出的也不帶', async () => {
@@ -281,8 +304,94 @@ describe.each(PANES)('%s的執行模式', (_, mountPane, submission, contractSub
     expect(vi.mocked(proxy[contractSubmission]).mock.calls[0]![0].execution.dcaPlan).toBeNull()
   })
 
-  it('瀏覽器自己的檢查不擋：填小數的費率由我們說對不對', async () => {
-    expect((await mountPane(buildProxy())).get('form').attributes('novalidate')).toBeDefined()
+  it.each([
+    ['現貨的停損', false, 'singlePosition', 'backtest-stop-loss-percentage-input'],
+    ['現貨的停利', false, 'singlePosition', 'backtest-take-profit-percentage-input'],
+    ['現貨的進場成本率', false, 'singlePosition', 'backtest-entry-cost-percentage-input'],
+    ['現貨的出場成本率', false, 'singlePosition', 'backtest-exit-cost-percentage-input'],
+    ['現貨的滑點', false, 'singlePosition', 'backtest-slippage-input'],
+    ['定期定額的強制買入天數', false, 'dcaAccumulation', 'dca-force-deploy-days-input'],
+    ['合約的槓桿', true, 'singlePosition', 'backtest-leverage-input'],
+    ['合約的停損', true, 'singlePosition', 'backtest-stop-loss-percentage-input'],
+    ['合約的滑點', true, 'singlePosition', 'backtest-slippage-input'],
+  ])('%s打了不成數字的字就送不出去，不會當成沒填；改對了才送', async (_name, onContract, mode, testId) => {
+    const proxy = buildProxy()
+    const wrapper = await mountPane(proxy, onContract)
+    await control(wrapper, onContract ? 'contract-symbol-select' : 'symbol-select').setValue('BTCUSDT')
+    if (!onContract) {
+      await chooseMode(wrapper, mode)
+    }
+    const correct = await typeMalformedNumber(wrapper, testId)
+    await submit(wrapper)
+    const sent = vi.mocked(proxy[onContract ? contractSubmission : submission])
+    expect(sent).not.toHaveBeenCalled()
+
+    await correct('3')
+    await submit(wrapper)
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
+  it('伺服器出錯後按重試，也擋得下不成數字的字', async () => {
+    const proxy = buildProxy()
+    vi.mocked(proxy[submission]).mockRejectedValueOnce(new BackendServerError('內部錯誤'))
+    const wrapper = await mountPane(proxy)
+    await control(wrapper, 'symbol-select').setValue('BTCUSDT')
+    await submit(wrapper)
+    const retry = wrapper.get('[data-testid="backtest-server-error-alert"] button')
+
+    const correct = await typeMalformedNumber(wrapper, 'backtest-stop-loss-percentage-input')
+    await retry.trigger('click')
+    await flushPromises()
+    expect(proxy[submission]).toHaveBeenCalledTimes(1)
+
+    await correct('3')
+    await retry.trigger('click')
+    await flushPromises()
+    expect(proxy[submission]).toHaveBeenCalledTimes(2)
+  })
+
+  it('每一格收小數的都收得下小數', async () => {
+    const proxy = buildProxy()
+    const wrapper = await mountPane(proxy)
+    await control(wrapper, 'symbol-select').setValue('BTCUSDT')
+    await control(wrapper, 'backtest-initial-capital-input').setValue('10000.5')
+    await control(wrapper, 'backtest-position-sizing-mode-select').setValue('percentage')
+    await control(wrapper, 'backtest-position-sizing-value-input').setValue('33.33')
+    await control(wrapper, 'backtest-stop-loss-percentage-input').setValue('1.5')
+    await control(wrapper, 'backtest-take-profit-percentage-input').setValue('2.5')
+    await control(wrapper, 'backtest-exit-cost-percentage-input').setValue('0.3855')
+    await control(wrapper, 'backtest-slippage-input').setValue('0.05')
+    await control(wrapper, 'parameter-sweep-add-axis-button').trigger('click')
+    await control(wrapper, 'parameter-sweep-field-select').setValue('entryCostPercentage')
+    await control(wrapper, 'parameter-sweep-from-input').setValue('0.05')
+    await control(wrapper, 'parameter-sweep-to-input').setValue('0.15')
+    await control(wrapper, 'parameter-sweep-step-input').setValue('0.05')
+    await submit(wrapper)
+
+    const sent = vi.mocked(proxy[submission]).mock.calls[0]![0]
+    expect([
+      sent.initialCapital, sent.stopLossPercentage, sent.takeProfitPercentage,
+      sent.exitCostPercentage, sent.slippagePercentage,
+    ].map(String)).toEqual(['10000.5', '1.5', '2.5', '0.3855', '0.05'])
+    expect(sent.parameterSweep).not.toBeNull()
+  })
+
+  it('定期定額的金額與合約的槓桿也收小數', async () => {
+    const proxy = buildProxy()
+    const spot = await mountPane(proxy)
+    await control(spot, 'symbol-select').setValue('BTCUSDT')
+    await chooseMode(spot, 'dcaAccumulation')
+    await control(spot, 'dca-deposit-amount-input').setValue('300.5')
+    await control(spot, 'dca-order-sizing-value-input').setValue('100.25')
+    await submit(spot)
+    const plan = vi.mocked(proxy[submission]).mock.calls[0]![0].execution.dcaPlan
+    expect([plan?.depositAmount, plan?.orderSizingValue].map(String)).toEqual(['300.5', '100.25'])
+
+    const contract = await mountPane(proxy, true)
+    await control(contract, 'contract-symbol-select').setValue('BTCUSDT')
+    await control(contract, 'backtest-leverage-input').setValue('1.5')
+    await submit(contract)
+    expect(proxy[contractSubmission]).toHaveBeenCalledTimes(1)
   })
 })
 

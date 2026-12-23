@@ -352,6 +352,7 @@ function isSwept(field: ParameterSweepField): boolean {
         <AppInput
           v-model="initialCapital"
           type="number"
+          step="any"
           inputmode="decimal"
           :invalid="Boolean(initialCapitalError)"
           data-testid="backtest-initial-capital-input"
@@ -381,6 +382,7 @@ function isSwept(field: ParameterSweepField): boolean {
         <AppInput
           v-model="positionSizingValue"
           type="number"
+          step="any"
           inputmode="decimal"
           :invalid="Boolean(positionSizingValueError)"
           data-testid="backtest-position-sizing-value-input"
@@ -405,6 +407,7 @@ function isSwept(field: ParameterSweepField): boolean {
         <AppInput
           v-model="leverage"
           type="number"
+          step="any"
           inputmode="decimal"
           :disabled="isSwept('leverage')"
           :invalid="Boolean(leverageError)"
@@ -465,6 +468,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="stopLossPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('stopLossPercentage')"
             :invalid="Boolean(exitLevelsError)"
@@ -483,6 +487,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="takeProfitPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('takeProfitPercentage')"
             :invalid="Boolean(exitLevelsError)"
@@ -519,6 +524,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="entryCostPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('entryCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
@@ -540,6 +546,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="exitCostPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('exitCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
@@ -566,6 +573,7 @@ function isSwept(field: ParameterSweepField): boolean {
       <AppInput
         v-model="slippagePercentage"
         type="number"
+        step="any"
         inputmode="decimal"
         :disabled="isSwept('slippagePercentage')"
         :invalid="Boolean(slippageError)"

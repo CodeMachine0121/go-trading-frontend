@@ -67,6 +67,7 @@ const ORDER_SIZING_MODE_LABELS = computed<Record<OrderSizingMode, string>>(() =>
       <AppInput
         :model-value="dcaAccumulation.depositAmount"
         type="number"
+        step="any"
         inputmode="decimal"
         :invalid="Boolean(depositAmountError)"
         data-testid="dca-deposit-amount-input"
@@ -117,6 +118,7 @@ const ORDER_SIZING_MODE_LABELS = computed<Record<OrderSizingMode, string>>(() =>
       <AppInput
         :model-value="dcaAccumulation.orderSizingValue"
         type="number"
+        step="any"
         inputmode="decimal"
         :invalid="Boolean(orderSizingValueError)"
         data-testid="dca-order-sizing-value-input"
@@ -124,6 +126,7 @@ const ORDER_SIZING_MODE_LABELS = computed<Record<OrderSizingMode, string>>(() =>
       />
     </FormField>
 
+    <!-- 只收整數，但那句話由 domain 說：放行小數，填 1.5 的人才看得到標在這一格旁邊的說明。 -->
     <FormField
       :label="t('backtest.dcaAccumulation.forceDeployDaysBeforeEnd')"
       :hint="t('backtest.dcaAccumulation.forceDeployDaysBeforeEndHint')"
@@ -132,6 +135,7 @@ const ORDER_SIZING_MODE_LABELS = computed<Record<OrderSizingMode, string>>(() =>
       <AppInput
         :model-value="dcaAccumulation.forceDeployDaysBeforeEnd"
         type="number"
+        step="any"
         inputmode="numeric"
         :invalid="Boolean(forceDeployDaysBeforeEndError)"
         data-testid="dca-force-deploy-days-input"

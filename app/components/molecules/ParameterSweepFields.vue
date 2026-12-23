@@ -154,6 +154,7 @@ const MODE_LABELS = computed<Record<ParameterSweepAxisMode, string>>(() => ({
             <AppInput
               :model-value="axis.from"
               type="number"
+              step="any"
               inputmode="decimal"
               :disabled="disabled"
               :invalid="Boolean(axisErrors[index])"
@@ -166,6 +167,7 @@ const MODE_LABELS = computed<Record<ParameterSweepAxisMode, string>>(() => ({
             <AppInput
               :model-value="axis.to"
               type="number"
+              step="any"
               inputmode="decimal"
               :disabled="disabled"
               :invalid="Boolean(axisErrors[index])"
@@ -178,6 +180,7 @@ const MODE_LABELS = computed<Record<ParameterSweepAxisMode, string>>(() => ({
             <AppInput
               :model-value="axis.step"
               type="number"
+              step="any"
               inputmode="decimal"
               :disabled="disabled"
               :invalid="Boolean(axisErrors[index])"

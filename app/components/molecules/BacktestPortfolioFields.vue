@@ -88,6 +88,7 @@ function replaceHoldings(holdings: readonly BacktestPortfolioHoldingDto[]) {
             <AppInput
               :model-value="holding.weightPercentage"
               type="number"
+              step="any"
               inputmode="decimal"
               :invalid="Boolean(weightsError)"
               :aria-label="t('backtest.portfolio.weightOf', { symbol: holding.symbol })"

@@ -220,8 +220,9 @@ defineExpose({ running: backtestRun.running })
 // 換了一份工作區，上一次送出的那一句與失敗訊息就與畫面上這一份無關了，一起清掉。
 watch(() => workspaceGeneration, () => backtestRun.clear())
 
-// 表單關掉了瀏覽器自己的檢查（novalidate）：它預設數字格只收整數，一個 0.0855 的費率會先被它擋下，
-// 而且說的不是我們的話。對不對一律由 domain 說。
+// 瀏覽器自己的檢查要留著：數字格裡打了 `5e` 這種字，它交出來的值是空的，與「沒填」分不出來，
+// 只有它知道那一格讀不懂。所以每一條送出的路都走表單的 submit，不直接呼叫這裡；
+// 收小數的格子標 step="any"，數字合不合理仍然由 domain 說。
 async function runBacktest() {
   if (replaysOnContractAccount) {
     await backtestRun.runContract(buildRequest, () => new ContractBacktestTermsDto(
@@ -284,7 +285,6 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
 <template>
   <form
     class="strategy-script-backtest-pane"
-    novalidate
     @submit.prevent="runBacktest"
   >
     <AppPanel
@@ -448,10 +448,10 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         {{ t('backtest.common.serverError', { message: localize(backtestRun.serverErrorMessage.value) }) }}
         <template #action>
           <AppButton
+            type="submit"
             variant="secondary"
             size="small"
             :disabled="backtestRun.running.value"
-            @click="runBacktest"
           >
             {{ t('backtest.common.retry') }}
           </AppButton>
