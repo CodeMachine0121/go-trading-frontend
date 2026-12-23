@@ -450,6 +450,17 @@ describe.each(PANES)('%s的投資組合', (_, mountPane, submission, contractSub
     expect(control(wrapper, 'backtest-submitted-alert').exists()).toBe(true)
   })
 
+  it('挑要加進來的標的，不會換掉單一標的那一格', async () => {
+    const wrapper = await mountPane(buildProxy(), false, TRADING_SYMBOLS)
+    await control(wrapper, 'symbol-select').setValue('BTCUSDT')
+    await openPortfolio(wrapper)
+    await addSymbol(wrapper, '0050')
+    await addSymbol(wrapper, '2330')
+    await openPortfolio(wrapper, false)
+
+    expect(valueOf(wrapper, 'symbol-select')).toBe('BTCUSDT')
+  })
+
   it('平均分配三個標的：各 33.33%，合計 99.99%，送得出去', async () => {
     const proxy = buildProxy()
     const wrapper = await mountPortfolio(proxy)

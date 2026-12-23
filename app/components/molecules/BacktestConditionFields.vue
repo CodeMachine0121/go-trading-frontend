@@ -130,6 +130,9 @@ const emit = defineEmits<{ splitPortfolioEqually: [] }>()
 
 const execution = defineModel<BacktestExecutionDto>('execution', { required: true })
 const symbol = defineModel<string>('symbol', { required: true })
+// 投資組合正在挑的那一個，從單一標的那一格開始，之後各挑各的：
+// 那一格與工作區的另一個去處共用，挑進投資組合不該把它換掉。
+const portfolioSymbol = ref(symbol.value)
 const aggregationInterval = defineModel<string>('aggregationInterval', { required: true })
 const startTime = defineModel<string>('startTime', { required: true })
 const endTime = defineModel<string>('endTime', { required: true })
@@ -226,7 +229,7 @@ function isSwept(field: ParameterSweepField): boolean {
       />
       <BacktestPortfolioFields
         v-if="executionOverview.portfolio"
-        v-model:symbol="symbol"
+        v-model:symbol="portfolioSymbol"
         class="backtest-condition-fields__portfolio"
         :model-value="execution.portfolio"
         :overview="executionOverview.portfolio"
