@@ -8,6 +8,8 @@ import { PositionSizingDomain } from '~/domain/models/domains/position-sizing-do
 import { BacktestExitLevelsDomain } from '~/domain/models/domains/backtest-exit-levels-domain'
 import { BacktestTransactionCostsDomain } from '~/domain/models/domains/backtest-transaction-costs-domain'
 import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
+import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-validation-start-domain'
 
 /**
@@ -27,6 +29,12 @@ import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-
 export class BacktestConditionsDomain {
   /** 這一次怎麼操作；用不用得到其餘每一組條件都問它。 */
   readonly execution: BacktestExecutionDomain
+  /** 一到兩個掃描軸；`null` 就是只跑這一組條件。執行設定用不到掃描時，填過的一律不算數。 */
+  readonly parameterSweep: ParameterSweepDomain | null
+  /** 參數掃描底下的滾動驗證；沒有掃描軸、或開關沒開，它就不算數。 */
+  readonly walkForwardValidation: WalkForwardValidationDomain | null
+  /** 切出調參段與驗證段的那一刻。與滾動驗證不並存：窗格自己切，交易服務也不收兩者一起。 */
+  readonly validationStartTime: Date | null
 
   /**
    * 兩種請求的 DTO 都收得下，因為它們在這幾組上的欄位名一模一樣。
@@ -35,6 +43,19 @@ export class BacktestConditionsDomain {
     private readonly requestDto: BacktestRequestDto | TradingStrategyBacktestRequestDto,
   ) {
     this.execution = new BacktestExecutionDomain(requestDto.execution)
+    const { allowsSegmentsAndSweeps } = this.execution
+    this.parameterSweep = !allowsSegmentsAndSweeps || requestDto.parameterSweep === null
+      ? null
+      : new ParameterSweepDomain(requestDto.parameterSweep)
+    this.walkForwardValidation = this.parameterSweep === null
+      || requestDto.walkForwardValidation === null
+      || !requestDto.walkForwardValidation.enabled
+      ? null
+      : new WalkForwardValidationDomain(
+          requestDto.walkForwardValidation, requestDto.startTime, requestDto.endTime, this.parameterSweep.cellCount(), new Date())
+    this.validationStartTime = allowsSegmentsAndSweeps && this.walkForwardValidation === null
+      ? requestDto.validationStartTime
+      : null
   }
 
   /**
@@ -75,5 +96,15 @@ export class BacktestConditionsDomain {
 
     // 緊接在交易成本之後：一個改「成交在什麼價位」、一個改「成交之後付多少」，畫面上也併排。
     new BacktestSlippageDomain(this.requestDto.slippagePercentage).validate()
+  }
+
+  /**
+   * 掃描軸與滾動驗證講不講得通。
+   *
+   * 與 `validate()` 分開，因為重演一支腳本時中間還有一句要先說：這支算式的指標值種類能不能回測。
+   */
+  validateParameterSweep(): void {
+    this.parameterSweep?.validate()
+    this.walkForwardValidation?.validate()
   }
 }

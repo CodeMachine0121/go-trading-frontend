@@ -6,8 +6,8 @@ import type { BacktestExecutionDomain } from '~/domain/models/domains/backtest-e
 import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-conditions-domain'
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
-import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
-import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
+import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import type { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * Domain Model：一次交易策略回測的請求，建構當下即驗證。
@@ -84,24 +84,9 @@ export class TradingStrategyBacktestRequestDomain {
     this.exitCostPercentage = requestDto.exitCostPercentage
     this.slippagePercentage = requestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(requestDto.fillTiming)
-    // 這一次的執行設定用不到切分與掃描時，填過的一律不算數，連驗都不驗。
-    const { allowsSegmentsAndSweeps } = this.execution
-    this.parameterSweep = !allowsSegmentsAndSweeps || requestDto.parameterSweep === null
-      ? null
-      : new ParameterSweepDomain(requestDto.parameterSweep)
-    this.parameterSweep?.validate()
-    // 滾動驗證跟著參數掃描走：沒有掃描軸、或開關沒開，它就不算數。
-    const walkForwardValidationDto = requestDto.walkForwardValidation
-    this.walkForwardValidation = this.parameterSweep === null
-      || walkForwardValidationDto === null
-      || !walkForwardValidationDto.enabled
-      ? null
-      : new WalkForwardValidationDomain(
-          walkForwardValidationDto, requestDto.startTime, requestDto.endTime, this.parameterSweep.cellCount(), new Date())
-    this.walkForwardValidation?.validate()
-    // 驗證起點與滾動驗證不並存：窗格自己切調參段與驗證段，交易服務也不收兩者一起。
-    this.validationStartTime = allowsSegmentsAndSweeps && this.walkForwardValidation === null
-      ? requestDto.validationStartTime
-      : null
+    conditionsDomain.validateParameterSweep()
+    this.parameterSweep = conditionsDomain.parameterSweep
+    this.walkForwardValidation = conditionsDomain.walkForwardValidation
+    this.validationStartTime = conditionsDomain.validationStartTime
   }
 }
