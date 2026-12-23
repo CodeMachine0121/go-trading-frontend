@@ -25,5 +25,7 @@ export class ClosedTradeDto {
     public readonly exitCost: string,
     /** 合約重演那一筆多出的幾格；現貨重演是 `null`。 */
     public readonly contract: ContractClosedTradeDto | null = null,
+    /** 投資組合才有：這一筆是哪一個標的的。 */
+    public readonly symbol: string | null = null,
   ) {}
 }

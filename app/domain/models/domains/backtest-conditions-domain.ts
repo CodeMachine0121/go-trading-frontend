@@ -1,11 +1,15 @@
+import Decimal from 'decimal.js'
 import type { BacktestRequestDto } from '~/domain/models/dto/backtest-request-dto'
 import type { TradingStrategyBacktestRequestDto } from '~/domain/models/dto/trading-strategy-backtest-request-dto'
+import { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
 import { BacktestTimeRangeDomain } from '~/domain/models/domains/backtest-time-range-domain'
 import { BacktestInitialCapitalDomain } from '~/domain/models/domains/backtest-initial-capital-domain'
 import { PositionSizingDomain } from '~/domain/models/domains/position-sizing-domain'
 import { BacktestExitLevelsDomain } from '~/domain/models/domains/backtest-exit-levels-domain'
 import { BacktestTransactionCostsDomain } from '~/domain/models/domains/backtest-transaction-costs-domain'
 import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
+import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-validation-start-domain'
 
 /**
@@ -23,12 +27,36 @@ import { BacktestValidationStartDomain } from '~/domain/models/domains/backtest-
  * 「如果是那一種就……」的分支。
  */
 export class BacktestConditionsDomain {
+  /** 這一次怎麼操作；用不用得到其餘每一組條件都問它。 */
+  readonly execution: BacktestExecutionDomain
+  /** 一到兩個掃描軸；`null` 就是只跑這一組條件。執行設定用不到掃描時，填過的一律不算數。 */
+  readonly parameterSweep: ParameterSweepDomain | null
+  /** 參數掃描底下的滾動驗證；沒有掃描軸、或開關沒開，它就不算數。 */
+  readonly walkForwardValidation: WalkForwardValidationDomain | null
+  /** 切出調參段與驗證段的那一刻。與滾動驗證不並存：窗格自己切，交易服務也不收兩者一起。 */
+  readonly validationStartTime: Date | null
+
   /**
    * 兩種請求的 DTO 都收得下，因為它們在這幾組上的欄位名一模一樣。
    */
   constructor(
     private readonly requestDto: BacktestRequestDto | TradingStrategyBacktestRequestDto,
-  ) {}
+  ) {
+    this.execution = new BacktestExecutionDomain(requestDto.execution)
+    const { allowsSegmentsAndSweeps } = this.execution
+    this.parameterSweep = !allowsSegmentsAndSweeps || requestDto.parameterSweep === null
+      ? null
+      : new ParameterSweepDomain(requestDto.parameterSweep)
+    this.walkForwardValidation = this.parameterSweep === null
+      || requestDto.walkForwardValidation === null
+      || !requestDto.walkForwardValidation.enabled
+      ? null
+      : new WalkForwardValidationDomain(
+          requestDto.walkForwardValidation, requestDto.startTime, requestDto.endTime, this.parameterSweep.cellCount(), new Date())
+    this.validationStartTime = allowsSegmentsAndSweeps && this.walkForwardValidation === null
+      ? requestDto.validationStartTime
+      : null
+  }
 
   /**
    * 講不通就丟一個指著某一格的哨兵錯誤。
@@ -37,24 +65,46 @@ export class BacktestConditionsDomain {
    * 順序就是表單由上往下的順序——他會先看到最上面那一句。
    */
   validate(): void {
+    this.execution.portfolio?.validate()
+
     new BacktestTimeRangeDomain(this.requestDto.startTime, this.requestDto.endTime).validate()
 
     // 驗證起點緊跟在起訖之後：畫面上它就擺在那兩格下面，而它的規則也是關於那兩格。
-    new BacktestValidationStartDomain(
-      this.requestDto.validationStartTime, this.requestDto.startTime, this.requestDto.endTime).validate()
+    if (this.execution.allowsSegmentsAndSweeps) {
+      new BacktestValidationStartDomain(
+        this.requestDto.validationStartTime, this.requestDto.startTime, this.requestDto.endTime).validate()
+    }
 
-    new BacktestInitialCapitalDomain(this.requestDto.initialCapital).validate()
+    // 定期定額累積自己說投入多少、買多少，而且從頭到尾不賣：
+    // 本金、押多少、出場價位都藏起來了，藏起來的字不能擋下送出。
+    if (this.execution.dcaPlan === null) {
+      new BacktestInitialCapitalDomain(this.requestDto.initialCapital).validate()
 
-    new PositionSizingDomain(
-      this.requestDto.positionSizingMode, this.requestDto.positionSizingValue).validate()
+      new PositionSizingDomain(
+        this.requestDto.positionSizingMode, this.requestDto.positionSizingValue).validate()
 
-    new BacktestExitLevelsDomain(
-      this.requestDto.stopLossPercentage, this.requestDto.takeProfitPercentage).validate()
+      new BacktestExitLevelsDomain(
+        this.requestDto.stopLossPercentage, this.requestDto.takeProfitPercentage).validate()
+    }
+    else {
+      this.execution.dcaPlan.validate()
+    }
 
     new BacktestTransactionCostsDomain(
-      this.requestDto.entryCostPercentage, this.requestDto.exitCostPercentage).validate()
+      this.requestDto.entryCostPercentage,
+      this.execution.dcaPlan === null ? this.requestDto.exitCostPercentage : new Decimal(0)).validate()
 
     // 緊接在交易成本之後：一個改「成交在什麼價位」、一個改「成交之後付多少」，畫面上也併排。
     new BacktestSlippageDomain(this.requestDto.slippagePercentage).validate()
+  }
+
+  /**
+   * 掃描軸與滾動驗證講不講得通。
+   *
+   * 與 `validate()` 分開，因為重演一支腳本時中間還有一句要先說：這支算式的指標值種類能不能回測。
+   */
+  validateParameterSweep(): void {
+    this.parameterSweep?.validate()
+    this.walkForwardValidation?.validate()
   }
 }

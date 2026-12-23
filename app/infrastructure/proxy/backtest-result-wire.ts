@@ -13,6 +13,10 @@ import {
   ContractTradeFigures,
   EquityPoint,
 } from '~/domain/models/entities/backtest'
+import type { BacktestPortfolioReportWire } from '~/infrastructure/proxy/backtest-portfolio-report-wire'
+import { toBacktestPortfolioReport } from '~/infrastructure/proxy/backtest-portfolio-report-wire'
+import type { BacktestDcaReportWire } from '~/infrastructure/proxy/backtest-dca-report-wire'
+import { toBacktestDcaReport } from '~/infrastructure/proxy/backtest-dca-report-wire'
 
 type ClosedTradeWire = {
   direction: string
@@ -36,6 +40,8 @@ type ClosedTradeWire = {
    */
   entryCost?: string
   exitCost?: string
+  /** 投資組合才有這個鍵。 */
+  symbol?: string
 }
 
 /**
@@ -53,7 +59,7 @@ type EquityPointWire = {
   equity: string
 }
 
-export type BacktestWire = {
+export type BacktestWire = Partial<BacktestDcaReportWire> & Partial<BacktestPortfolioReportWire> & {
   symbol: string
   interval: string
   startTime: string
@@ -237,7 +243,9 @@ export function toBacktest(wire: BacktestWire): Backtest {
       // 沒說就是訊號出場——比這一刀早的後端只有那一種出場。
       (closedTrade.exitReason ?? 'signal') as TradeExitReason,
       new Decimal(closedTrade.entryCost ?? 0),
-      new Decimal(closedTrade.exitCost ?? 0))),
+      new Decimal(closedTrade.exitCost ?? 0),
+      null,
+      closedTrade.symbol)),
     (wire.equityCurve ?? []).map(equityPoint => new EquityPoint(
       new Date(equityPoint.openTime),
       new Decimal(equityPoint.equity))),
@@ -249,6 +257,8 @@ export function toBacktest(wire: BacktestWire): Backtest {
     wire.validation === undefined ? null : toBacktest(wire.validation),
     riskAdjustedReturnOf(wire.summary),
     buyAndHoldBenchmarkOf(wire.summary),
+    toBacktestDcaReport(wire),
+    toBacktestPortfolioReport(wire),
   )
 }
 

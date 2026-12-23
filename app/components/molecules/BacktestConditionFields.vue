@@ -2,6 +2,9 @@
 import AppButton from '~/components/atoms/AppButton.vue'
 import AppInput from '~/components/atoms/AppInput.vue'
 import AppSelect from '~/components/atoms/AppSelect.vue'
+import AppCheckbox from '~/components/atoms/AppCheckbox.vue'
+import BacktestPortfolioFields from '~/components/molecules/BacktestPortfolioFields.vue'
+import DcaAccumulationFields from '~/components/molecules/DcaAccumulationFields.vue'
 import FormField from '~/components/molecules/FormField.vue'
 import SymbolField from '~/components/molecules/SymbolField.vue'
 import ContractSymbolField from '~/components/molecules/ContractSymbolField.vue'
@@ -10,6 +13,11 @@ import type { AggregationIntervalOptionDto } from '~/domain/models/dto/aggregati
 import type { PositionSizingModeOptionDto } from '~/domain/models/dto/position-sizing-mode-option-dto'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import type { ContractTradingModeOptionDto } from '~/domain/models/dto/contract-trading-mode-option-dto'
+import { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
+import { BacktestPortfolioDto } from '~/domain/models/dto/backtest-portfolio-dto'
+import type { BacktestExecutionOverviewDto } from '~/domain/models/dto/backtest-execution-overview-dto'
+import type { ExecutionModeOptionDto } from '~/domain/models/dto/execution-mode-option-dto'
+import type { ExecutionMode } from '~/domain/models/vo/execution-mode-vo'
 import type { FillTimingOptionDto } from '~/domain/models/dto/fill-timing-option-dto'
 import type { ParameterSweepField } from '~/domain/models/vo/parameter-sweep-field-vo'
 import { useI18n } from 'vue-i18n'
@@ -42,6 +50,14 @@ const {
   sweptFields = [],
   submitsParameterSweep = false,
   submitsWalkForwardValidation = false,
+  executionModeOptions,
+  executionOverview,
+  executionModeError = null,
+  depositAmountError = null,
+  orderSizingValueError = null,
+  forceDeployDaysBeforeEndError = null,
+  portfolioSymbolsError = null,
+  portfolioWeightsError = null,
 } = defineProps<{
   tradingSymbolApplication: TradingSymbolApplication
   timeZone: TimeZoneDto
@@ -98,9 +114,25 @@ const {
    * 窗格自己切調參段與驗證段，留著那一格只會讓人以為它還算數。
    */
   submitsWalkForwardValidation?: boolean
+  /** 執行模式的選項。只有現貨重演問這一格。 */
+  executionModeOptions: readonly ExecutionModeOptionDto[]
+  /** 照這一次的執行設定，下面該問哪幾格。 */
+  executionOverview: BacktestExecutionOverviewDto
+  executionModeError?: string | null
+  depositAmountError?: string | null
+  orderSizingValueError?: string | null
+  forceDeployDaysBeforeEndError?: string | null
+  portfolioSymbolsError?: string | null
+  portfolioWeightsError?: string | null
 }>()
 
+const emit = defineEmits<{ splitPortfolioEqually: [] }>()
+
+const execution = defineModel<BacktestExecutionDto>('execution', { required: true })
 const symbol = defineModel<string>('symbol', { required: true })
+// 投資組合正在挑的那一個，從單一標的那一格開始，之後各挑各的：
+// 那一格與工作區的另一個去處共用，挑進投資組合不該把它換掉。
+const portfolioSymbol = ref(symbol.value)
 const aggregationInterval = defineModel<string>('aggregationInterval', { required: true })
 const startTime = defineModel<string>('startTime', { required: true })
 const endTime = defineModel<string>('endTime', { required: true })
@@ -144,6 +176,17 @@ const selectedPositionSizingMode = computed(
 const { t } = useI18n()
 const { localize } = useLocalizedText()
 
+/** 換掉其中一組，其餘照舊。 */
+function updateExecution(changes: Partial<BacktestExecutionDto>) {
+  const changed = { ...execution.value, ...changes }
+  execution.value = new BacktestExecutionDto(changed.executionMode, changed.dcaAccumulation, changed.portfolio)
+}
+
+/** 合約帳戶沒有執行模式與投資組合：不論執行設定是什麼，畫的都是合約那一張表單。 */
+const accumulates = computed(() => !replaysOnContractAccount && executionOverview.accumulates)
+const allowsSegmentsAndSweeps = computed(
+  () => replaysOnContractAccount || executionOverview.allowsSegmentsAndSweeps)
+
 function isSwept(field: ParameterSweepField): boolean {
   return sweptFields.includes(field)
 }
@@ -151,13 +194,58 @@ function isSwept(field: ParameterSweepField): boolean {
 
 <template>
   <div class="backtest-condition-fields">
-    <!-- 兩份清單、兩個欄位：同一個名字在現貨與合約是兩個商品，從現貨清單挑合約會挑錯。 -->
-    <SymbolField
+    <!-- 執行模式排第一：它決定下面要問哪幾格。合約帳戶沒有這個選擇。 -->
+    <FormField
       v-if="!replaysOnContractAccount"
-      v-model="symbol"
-      :trading-symbol-application="tradingSymbolApplication"
-      :error-message="symbolError"
-    />
+      :label="t('backtest.conditionFields.executionMode')"
+      :hint="localize(executionOverview.modeDescription)"
+      :error-message="executionModeError"
+    >
+      <AppSelect
+        :model-value="execution.executionMode"
+        data-testid="backtest-execution-mode-select"
+        @update:model-value="updateExecution({ executionMode: $event as ExecutionMode })"
+      >
+        <option
+          v-for="modeOption in executionModeOptions"
+          :key="modeOption.value"
+          :value="modeOption.value"
+        >
+          {{ localize(modeOption.label) }}
+        </option>
+      </AppSelect>
+    </FormField>
+
+    <!-- 兩份清單、兩個欄位：同一個名字在現貨與合約是兩個商品，從現貨清單挑合約會挑錯。 -->
+    <template v-if="!replaysOnContractAccount">
+      <AppCheckbox
+        :model-value="execution.portfolio.enabled"
+        :label="t('backtest.portfolio.enable')"
+        :description="t('backtest.portfolio.enableHint')"
+        data-testid="backtest-portfolio-toggle"
+        @update:model-value="updateExecution({
+          portfolio: new BacktestPortfolioDto($event, execution.portfolio.holdings),
+        })"
+      />
+      <BacktestPortfolioFields
+        v-if="executionOverview.portfolio"
+        v-model:symbol="portfolioSymbol"
+        class="backtest-condition-fields__portfolio"
+        :model-value="execution.portfolio"
+        :overview="executionOverview.portfolio"
+        :trading-symbol-application="tradingSymbolApplication"
+        :symbols-error="portfolioSymbolsError"
+        :weights-error="portfolioWeightsError"
+        @update:model-value="updateExecution({ portfolio: $event })"
+        @split-equally="emit('splitPortfolioEqually')"
+      />
+      <SymbolField
+        v-else
+        v-model="symbol"
+        :trading-symbol-application="tradingSymbolApplication"
+        :error-message="symbolError"
+      />
+    </template>
     <ContractSymbolField
       v-else
       v-model="symbol"
@@ -220,7 +308,7 @@ function isSwept(field: ParameterSweepField): boolean {
       驗證起點緊跟在起訖之後：它切的正是那一段，而它的規則（落在期間之內）也是關於那兩格。
     -->
     <FormField
-      v-if="!submitsWalkForwardValidation"
+      v-if="allowsSegmentsAndSweeps && !submitsWalkForwardValidation"
       :label="t('backtest.conditionFields.validationStartTime')"
       :hint="t('backtest.conditionFields.validationStartTimeHint', { cityName: localize(timeZone.cityName) })"
       :error-message="validationStartTimeError"
@@ -253,47 +341,62 @@ function isSwept(field: ParameterSweepField): boolean {
       </AppSelect>
     </FormField>
 
-    <FormField
-      :label="t('backtest.conditionFields.initialCapital')"
-      :error-message="initialCapitalError"
-    >
-      <AppInput
-        v-model="initialCapital"
-        type="number"
-        inputmode="decimal"
-        :invalid="Boolean(initialCapitalError)"
-        data-testid="backtest-initial-capital-input"
-      />
-    </FormField>
-
-    <FormField :label="t('backtest.conditionFields.positionSizingMode')">
-      <AppSelect
-        v-model="positionSizingMode"
-        data-testid="backtest-position-sizing-mode-select"
+    <!-- 定期定額累積的設定擺在本金與押多少的位置：兩者回答的是同一件事——錢怎麼進場。 -->
+    <DcaAccumulationFields
+      v-if="accumulates"
+      class="backtest-condition-fields__dca-accumulation"
+      :model-value="execution.dcaAccumulation"
+      :asks-tranche-amount="executionOverview.asksTrancheAmount"
+      :deposit-amount-error="depositAmountError"
+      :order-sizing-value-error="orderSizingValueError"
+      :force-deploy-days-before-end-error="forceDeployDaysBeforeEndError"
+      @update:model-value="updateExecution({ dcaAccumulation: $event })"
+    />
+    <template v-else>
+      <FormField
+        :label="t('backtest.conditionFields.initialCapital')"
+        :error-message="initialCapitalError"
       >
-        <option
-          v-for="modeOption in positionSizingModeOptions"
-          :key="modeOption.value"
-          :value="modeOption.value"
-        >
-          {{ localize(modeOption.label) }}
-        </option>
-      </AppSelect>
-    </FormField>
+        <AppInput
+          v-model="initialCapital"
+          type="number"
+          step="any"
+          inputmode="decimal"
+          :invalid="Boolean(initialCapitalError)"
+          data-testid="backtest-initial-capital-input"
+        />
+      </FormField>
 
-    <FormField
-      v-if="selectedPositionSizingMode?.requiresValue && selectedPositionSizingMode.valueLabel"
-      :label="localize(selectedPositionSizingMode.valueLabel)"
-      :error-message="positionSizingValueError"
-    >
-      <AppInput
-        v-model="positionSizingValue"
-        type="number"
-        inputmode="decimal"
-        :invalid="Boolean(positionSizingValueError)"
-        data-testid="backtest-position-sizing-value-input"
-      />
-    </FormField>
+      <FormField :label="t('backtest.conditionFields.positionSizingMode')">
+        <AppSelect
+          v-model="positionSizingMode"
+          data-testid="backtest-position-sizing-mode-select"
+        >
+          <option
+            v-for="modeOption in positionSizingModeOptions"
+            :key="modeOption.value"
+            :value="modeOption.value"
+          >
+            {{ localize(modeOption.label) }}
+          </option>
+        </AppSelect>
+      </FormField>
+
+      <FormField
+        v-if="selectedPositionSizingMode?.requiresValue && selectedPositionSizingMode.valueLabel"
+        :label="localize(selectedPositionSizingMode.valueLabel)"
+        :error-message="positionSizingValueError"
+      >
+        <AppInput
+          v-model="positionSizingValue"
+          type="number"
+          step="any"
+          inputmode="decimal"
+          :invalid="Boolean(positionSizingValueError)"
+          data-testid="backtest-position-sizing-value-input"
+        />
+      </FormField>
+    </template>
 
     <!--
       這一格上一次來的時候是四顆並排的按鈕。整組拿掉而不交代，
@@ -312,6 +415,7 @@ function isSwept(field: ParameterSweepField): boolean {
         <AppInput
           v-model="leverage"
           type="number"
+          step="any"
           inputmode="decimal"
           :disabled="isSwept('leverage')"
           :invalid="Boolean(leverageError)"
@@ -347,7 +451,7 @@ function isSwept(field: ParameterSweepField): boolean {
     </template>
 
     <p
-      v-else
+      v-else-if="!accumulates"
       class="backtest-condition-fields__note backtest-condition-fields__trading-mode"
       data-testid="backtest-trading-mode-note"
     >
@@ -359,6 +463,7 @@ function isSwept(field: ParameterSweepField): boolean {
       「留白就不模擬」那句話被摺成一疊時，就沒有人會讀它。
     -->
     <FormField
+      v-if="!accumulates"
       :label="t('backtest.conditionFields.exitLevels')"
       class="backtest-condition-fields__exit-levels"
       :hint="t('backtest.conditionFields.exitLevelsHint')"
@@ -371,6 +476,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="stopLossPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('stopLossPercentage')"
             :invalid="Boolean(exitLevelsError)"
@@ -389,6 +495,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="takeProfitPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('takeProfitPercentage')"
             :invalid="Boolean(exitLevelsError)"
@@ -413,7 +520,9 @@ function isSwept(field: ParameterSweepField): boolean {
     <FormField
       :label="t('backtest.conditionFields.transactionCosts')"
       class="backtest-condition-fields__transaction-costs"
-      :hint="t('backtest.conditionFields.transactionCostsHint')"
+      :hint="accumulates
+        ? t('backtest.conditionFields.purchaseCostsHint')
+        : t('backtest.conditionFields.transactionCostsHint')"
       :error-message="transactionCostsError"
       grouped
     >
@@ -423,6 +532,7 @@ function isSwept(field: ParameterSweepField): boolean {
           <AppInput
             v-model="entryCostPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('entryCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
@@ -436,11 +546,15 @@ function isSwept(field: ParameterSweepField): boolean {
             {{ t('backtest.parameterSweep.swept') }}
           </small>
         </label>
-        <label class="backtest-condition-fields__paired-input">
+        <label
+          v-if="!accumulates"
+          class="backtest-condition-fields__paired-input"
+        >
           <span>{{ t('backtest.conditionFields.exitCostPercentage') }}</span>
           <AppInput
             v-model="exitCostPercentage"
             type="number"
+            step="any"
             inputmode="decimal"
             :disabled="isSwept('exitCostPercentage')"
             :invalid="Boolean(transactionCostsError)"
@@ -467,6 +581,7 @@ function isSwept(field: ParameterSweepField): boolean {
       <AppInput
         v-model="slippagePercentage"
         type="number"
+        step="any"
         inputmode="decimal"
         :disabled="isSwept('slippagePercentage')"
         :invalid="Boolean(slippageError)"
@@ -520,6 +635,11 @@ function isSwept(field: ParameterSweepField): boolean {
   // 這句話佔滿整列：擠在一個 11rem 的格子裡，它會被折成一疊，
   // 而讀不到它的人就會繼續找那四顆不見了的按鈕。
   &__trading-mode {
+    grid-column: 1 / -1;
+  }
+
+  &__portfolio,
+  &__dca-accumulation {
     grid-column: 1 / -1;
   }
 

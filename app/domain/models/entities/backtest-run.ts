@@ -42,6 +42,8 @@ export class BacktestRun {
     public readonly walkForwardValidation: BacktestRunWalkForwardValidation | null = null,
     /** 完成的滾動驗證點開時才有。 */
     public readonly walkForwardValidationResult: WalkForwardValidationResult | null = null,
+    /** 交易服務說的執行模式，原樣；這個選項出現以前存下的說是單一倉位。 */
+    public readonly executionMode: string = 'singlePosition',
   ) {}
 
   toDomain(): BacktestRunDomain {

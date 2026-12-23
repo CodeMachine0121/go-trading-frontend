@@ -27,6 +27,7 @@ import type { ContractTradingMode } from '~/domain/models/vo/contract-trading-mo
 import { BacktestRequestDto } from '~/domain/models/dto/backtest-request-dto'
 import { ContractBacktestTermsDto } from '~/domain/models/dto/contract-backtest-terms-dto'
 import { BacktestRunListQueryDto } from '~/domain/models/dto/backtest-run-list-query-dto'
+import { useBacktestExecution } from '~/composables/use-backtest-execution'
 import { useBacktestRun } from '~/composables/use-backtest-run'
 import { useI18n } from 'vue-i18n'
 import type { BacktestField } from '~/domain/errors/backtest-field-error'
@@ -108,11 +109,16 @@ function fieldMessage(field: BacktestField): string | null {
   return message === null ? null : localize(message)
 }
 
+// 這一次怎麼操作，以及跟著它走的成交時點。合約帳戶沒有這個選擇：那一格不出現，也不送。
+const { execution, overview: executionOverview, fillTiming, splitPortfolioEqually } = useBacktestExecution(backtestApplication)
+const executionModeOptions = backtestApplication.listExecutionModeOptions()
+
 const positionSizingModeOptions = backtestApplication.listPositionSizingModeOptions()
 
-// 回測照什麼規則走。三份都不會變，取一次就好——它們描述的是系統的行為，不是這一次的資料。
+// 回測照什麼規則走。它們描述的是系統的行為，不是這一次的資料；規則那一份跟著執行模式換。
 const signalReadings = backtestApplication.listSignalReadings()
-const backtestRules = backtestApplication.listBacktestRules(marketDataKind)
+const backtestRules = computed(
+  () => backtestApplication.listBacktestRules(marketDataKind, execution.value.executionMode))
 const contractTradingModeOptions = backtestApplication.listContractTradingModeOptions()
 /** 那份規則開著沒有。它是第一次用時讀一遍的東西，所以擺在一顆鍵後面。 */
 const ruleGuideOpen = ref(false)
@@ -146,16 +152,18 @@ const exitCostPercentage = ref('')
 const leverage = ref('')
 const tradingMode = ref<string>(contractTradingModeOptions[0]?.value ?? 'longShort')
 const slippagePercentage = ref('')
-// 短線回測多問的兩格。成交時點從收盤成交開始（與這兩格出現以前一樣）；
-// 驗證起點留白就是不切分。
+// 短線回測多問的兩格。成交時點的預設跟著執行模式走；驗證起點留白就是不切分。
 const fillTimingOptions = backtestApplication.listFillTimingOptions()
-const fillTiming = ref<string>(fillTimingOptions[0]?.value ?? 'close')
 const validationStartTime = ref('')
 
 // 參數掃描的軸。沒有軸就是只跑這一組條件——送出去的與沒有參數掃描以前一字不差。
 const parameterSweepAxes = ref<readonly ParameterSweepAxisDto[]>([])
+// 這一次真的算數的那幾軸。執行設定用不到掃描時一軸都不算，填過的留著等切回來——
+// 藏起來的軸不能停用看得見的格子，也不能擋下送出。
+const effectiveParameterSweepAxes = computed(
+  () => executionOverview.value.allowsSegmentsAndSweeps ? parameterSweepAxes.value : [])
 const parameterSweepOverview = computed(
-  () => backtestApplication.describeParameterSweep(new ParameterSweepDto(parameterSweepAxes.value)))
+  () => backtestApplication.describeParameterSweep(new ParameterSweepDto(effectiveParameterSweepAxes.value)))
 // 能掃哪幾格跟著工作區宣告的參數走：多宣告一個，選單就多一項。
 const sweepableParameters = computed(
   () => parameters.map(parameter => new ParameterSweepScriptParameterDto(parameter.name)))
@@ -171,7 +179,7 @@ watch(parameterSweepFieldOptions, () => {
 // 滾動驗證建在掃描軸之上：沒有軸就沒有它。開關從關著開始，選優指標從總報酬率開始。
 const walkForwardValidation = ref(new WalkForwardValidationDto(false, '', '', 'totalReturnRate'))
 const submitsWalkForwardValidation = computed(
-  () => parameterSweepAxes.value.length > 0 && walkForwardValidation.value.enabled)
+  () => effectiveParameterSweepAxes.value.length > 0 && walkForwardValidation.value.enabled)
 // 窗格數照使用者填的起訖與每次掃描的格數即時試算——只是提示，最後以交易服務為準。
 const walkForwardValidationOverview = computed(() => backtestApplication.describeWalkForwardValidation(
   walkForwardValidation.value,
@@ -212,6 +220,9 @@ defineExpose({ running: backtestRun.running })
 // 換了一份工作區，上一次送出的那一句與失敗訊息就與畫面上這一份無關了，一起清掉。
 watch(() => workspaceGeneration, () => backtestRun.clear())
 
+// 瀏覽器自己的檢查要留著：數字格裡打了 `5e` 這種字，它交出來的值是空的，與「沒填」分不出來，
+// 只有它知道那一格讀不懂。所以每一條送出的路都走表單的 submit，不直接呼叫這裡；
+// 收小數的格子標 step="any"，數字合不合理仍然由 domain 說。
 async function runBacktest() {
   if (replaysOnContractAccount) {
     await backtestRun.runContract(buildRequest, () => new ContractBacktestTermsDto(
@@ -255,8 +266,9 @@ function buildRequest(): BacktestRequestDto {
     submitsWalkForwardValidation.value || validationStartTime.value === ''
       ? null
       : timeZone.parseMinuteInput(validationStartTime.value),
-    parameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(parameterSweepAxes.value),
+    effectiveParameterSweepAxes.value.length === 0 ? null : new ParameterSweepDto(effectiveParameterSweepAxes.value),
     walkForwardValidation.value,
+    replaysOnContractAccount ? null : execution.value,
   )
 }
 
@@ -300,6 +312,7 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
       </template>
 
       <BacktestConditionFields
+        v-model:execution="execution"
         v-model:symbol="symbol"
         v-model:aggregation-interval="aggregationInterval"
         v-model:start-time="startTime"
@@ -316,6 +329,14 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         v-model:slippage-percentage="slippagePercentage"
         v-model:fill-timing="fillTiming"
         v-model:validation-start-time="validationStartTime"
+        :execution-mode-options="executionModeOptions"
+        :execution-overview="executionOverview"
+        :execution-mode-error="fieldMessage('executionMode')"
+        :deposit-amount-error="fieldMessage('depositAmount')"
+        :order-sizing-value-error="fieldMessage('orderSizingValue')"
+        :force-deploy-days-before-end-error="fieldMessage('forceDeployDaysBeforeEnd')"
+        :portfolio-symbols-error="fieldMessage('portfolioSymbols') ?? fieldMessage('symbol')"
+        :portfolio-weights-error="fieldMessage('portfolioWeights')"
         :fill-timing-options="fillTimingOptions"
         :fill-timing-error="fieldMessage('fillTiming')"
         :validation-start-time-error="fieldMessage('validationStartTime')"
@@ -338,10 +359,12 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         :exit-levels-error="fieldMessage('exitLevels')"
         :transaction-costs-error="fieldMessage('transactionCosts')"
         :swept-fields="parameterSweepOverview.sweptFields"
-        :submits-parameter-sweep="parameterSweepAxes.length > 0"
+        :submits-parameter-sweep="effectiveParameterSweepAxes.length > 0"
         :submits-walk-forward-validation="submitsWalkForwardValidation"
+        @split-portfolio-equally="splitPortfolioEqually"
       >
         <ParameterSweepFields
+          v-if="executionOverview.allowsSegmentsAndSweeps"
           v-model="parameterSweepAxes"
           :options="parameterSweepFieldOptions"
           :overview="parameterSweepOverview"
@@ -425,10 +448,10 @@ function conditionNumber(field: ParameterSweepField, value: string): Decimal {
         {{ t('backtest.common.serverError', { message: localize(backtestRun.serverErrorMessage.value) }) }}
         <template #action>
           <AppButton
+            type="submit"
             variant="secondary"
             size="small"
             :disabled="backtestRun.running.value"
-            @click="runBacktest"
           >
             {{ t('backtest.common.retry') }}
           </AppButton>

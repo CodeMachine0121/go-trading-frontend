@@ -13,18 +13,8 @@ export class BacktestRuleVo {
   }
 }
 
-/**
- * 回測照什麼規則走——寫給要在算式裡放訊號的人看的那一份。
- *
- * 順序照使用者遇到它們的先後：先是「我的算式要怎麼寫」，再是「按下去之後會發生什麼」，
- * 最後是「哪些事它不做」。最後那一段最容易被跳過，卻是最會讓人誤會的一段：
- * 沒有手續費的成績單一定比真的好看。
- *
- * **這份說明與真正的行為必須一起改。** 它是一段沒有人指著的散文，
- * 而它就掛在表單旁邊一顆鍵後面——說謊的說明比沒有說明更糟，因為讀的人會照著它做決定。
- * 交易模式那一條有測試釘著，就是因為它曾經在這裡說反了。
- */
-export const BACKTEST_RULES: BacktestRuleVo[] = [
+/** 算式要怎麼寫——單一倉位與定期定額累積問算式的方式一模一樣，所以只寫一次。 */
+const SIGNAL_SCRIPT_RULES: readonly BacktestRuleVo[] = [
   new BacktestRuleVo(
     new LocalizedTextVo('算式要說出這一棒的意見', 'The script must give its view on this candle'),
     new LocalizedTextVo(
@@ -46,6 +36,21 @@ export const BACKTEST_RULES: BacktestRuleVo[] = [
       + '就像當時的你也看不到。',
       'On its Nth run the script sees candles 1 through N (inclusive). It cannot see the future, '
       + 'just as you could not have at the time.')),
+]
+
+/**
+ * 回測照什麼規則走——寫給要在算式裡放訊號的人看的那一份。
+ *
+ * 順序照使用者遇到它們的先後：先是「我的算式要怎麼寫」，再是「按下去之後會發生什麼」，
+ * 最後是「哪些事它不做」。最後那一段最容易被跳過，卻是最會讓人誤會的一段：
+ * 沒有手續費的成績單一定比真的好看。
+ *
+ * **這份說明與真正的行為必須一起改。** 它是一段沒有人指著的散文，
+ * 而它就掛在表單旁邊一顆鍵後面——說謊的說明比沒有說明更糟，因為讀的人會照著它做決定。
+ * 交易模式那一條有測試釘著，就是因為它曾經在這裡說反了。
+ */
+export const BACKTEST_RULES: BacktestRuleVo[] = [
+  ...SIGNAL_SCRIPT_RULES,
   new BacktestRuleVo(
     new LocalizedTextVo('成交價一律是那一棒的收盤價', 'Every fill is at that candle\'s close'),
     new LocalizedTextVo(
@@ -119,6 +124,60 @@ export const BACKTEST_RULES: BacktestRuleVo[] = [
     new LocalizedTextVo(
       '算完就在畫面上，重新整理就沒了。回測是探索用的工具，不是紀錄。',
       'Once calculated they are on screen; refresh and they are gone. A backtest is a tool for exploring, not a record.')),
+]
+
+/**
+ * 定期定額累積照什麼規則走。
+ *
+ * 與單一倉位那一份一樣：**這份說明與交易服務的行為必須一起改**。
+ */
+export const DCA_BACKTEST_RULES: BacktestRuleVo[] = [
+  ...SIGNAL_SCRIPT_RULES,
+  new BacktestRuleVo(
+    new LocalizedTextVo('只買不賣', 'It only buys'),
+    new LocalizedTextVo(
+      '買入信號買進一筆；賣出信號什麼都不賣，持有信號也不動。買進的部位一路抱到最後。',
+      'A buy signal buys one tranche. A sell signal sells nothing, and hold does nothing. Everything bought is held to the end.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('每一期的第一個交易日投入', 'Deposits land on the first trading day of each period'),
+    new LocalizedTextVo(
+      '每月或每週的第一個交易日投入一筆，那一筆就是這一期的預算。上一期沒買完的錢留在現金裡，不併進這一期的預算。',
+      'One deposit is paid in on the first trading day of each month or week, and it becomes that period\'s budget. Money left over from an earlier period stays as cash and is not added to the new budget.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('一筆買多少', 'How much one tranche buys'),
+    new LocalizedTextVo(
+      '固定金額，或這一期剩餘預算的一半。固定金額比剩餘預算多時，只買得起剩下的那些；預算用完就等下一期。',
+      'A fixed amount, or half of the period\'s remaining budget. A fixed amount larger than the remaining budget spends only what is left; once the budget is used up, buying waits for the next period.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('已經持有時還買不買，由加碼決定', 'Scale-in decides whether to buy while holding'),
+    new LocalizedTextVo(
+      '開著時每一個買入信號都買一筆；關掉時手上有部位就不再理會買入信號，期末強制買進仍然照做。',
+      'When on, every buy signal buys a tranche. When off, buy signals are ignored once anything is held; forced purchases still happen.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('期末強制買進', 'Forced purchases at the end of a period'),
+    new LocalizedTextVo(
+      '填了天數，這一期只剩那麼多個交易日時，就把剩餘的預算一次買完，不管有沒有信號。留白或零就不強制。期間結束時還沒走完的那一期不強制買進。',
+      'With a number of days given, whatever is left of the budget is spent once only that many trading days remain in the period, signal or not. Blank or zero means never. A period still unfinished when the backtest ends gets no forced purchase.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('成交時點從下一格開盤開始', 'Fill timing starts at next open'),
+    new LocalizedTextVo(
+      '信號在下一格的開盤價成交，最後一格的信號不成交；也可以改成在說出信號的那一格收盤成交。',
+      'A signal fills at the next candle\'s open, and a signal on the last candle does not fill. You can change it to fill at the close of the candle that raised it.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('投入的錢不算獲利', 'Deposits are not counted as profit'),
+    new LocalizedTextVo(
+      '報酬率以時間加權計算：投入一筆錢會讓淨值變大，但報酬率不會因此變好。資金加權報酬率另外列出，它看的是每一筆錢進場的時間。',
+      'Returns are time-weighted: a deposit makes the equity larger but not the return better. The money-weighted return, listed separately, takes into account when each deposit went in.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('費用含在每一筆買進裡', 'Costs come out of each purchase'),
+    new LocalizedTextVo(
+      '進場成本率與滑點留白就不計。填了就從那一筆的金額裡扣，平均成本也包含它們。因為不賣，所以沒有出場成本。',
+      'Entry cost rate and slippage are not counted when left blank. When given, they come out of the purchase amount and are included in the average cost. Nothing is sold, so there is no exit cost.')),
+  new BacktestRuleVo(
+    new LocalizedTextVo('與首日定期定額比較', 'Compared with first-day DCA'),
+    new LocalizedTextVo(
+      '成績單另外算一份同樣投入、每一期第一個交易日就全部買進的結果，看照信號買有沒有買得比較便宜。',
+      'The report also works out the same deposits spent in full on the first trading day of each period, to show whether buying on signals was cheaper.')),
 ]
 
 /**

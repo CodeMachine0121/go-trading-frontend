@@ -88,6 +88,8 @@ export type BacktestRunWire = {
   maximumDrawdown: number | null
   tradeCount: number | null
   failureReason: string
+  /** 這個選項出現以前的交易服務不說，那時一律是單一倉位。 */
+  executionMode?: string
   /** 一般回測不帶這個鍵（寫成 null 也一樣讀）；參數掃描帶它掃了哪幾軸、共幾格。 */
   parameterSweep?: {
     axes: ParameterSweepAxisWire[]
@@ -204,6 +206,7 @@ export function toBacktestRun(
           wire.walkForwardValidation.walkForwardEfficiency,
           wire.walkForwardValidation.combinedValidationReturnRate),
     walkForwardValidationResult,
+    wire.executionMode,
   )
 }
 

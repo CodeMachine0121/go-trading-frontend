@@ -1,3 +1,5 @@
+import type { BacktestDcaReportDto } from '~/domain/models/dto/backtest-dca-report-dto'
+import type { BacktestPortfolioReportDto } from '~/domain/models/dto/backtest-portfolio-report-dto'
 import type { BacktestSummaryDto } from '~/domain/models/dto/backtest-summary-dto'
 import type { ClosedTradeDto } from '~/domain/models/dto/closed-trade-dto'
 import type { EquityPointDto } from '~/domain/models/dto/equity-point-dto'
@@ -27,5 +29,9 @@ export class BacktestResultSectionDto {
     public readonly closedTrades: readonly ClosedTradeDto[],
     /** 取樣過、拿來畫的那一條；成績單的數字不看它。 */
     public readonly chartEquityCurve: readonly EquityPointDto[],
+    /** 定期定額累積才有；有它就畫買進與入金，不畫永遠是空的交易明細。 */
+    public readonly dcaReport: BacktestDcaReportDto | null = null,
+    /** 投資組合才有；它與上面那一塊各自獨立，可以一起出現。 */
+    public readonly portfolioReport: BacktestPortfolioReportDto | null = null,
   ) {}
 }

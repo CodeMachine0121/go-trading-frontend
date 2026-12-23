@@ -2,6 +2,7 @@ import type Decimal from 'decimal.js'
 import type { PositionSizingMode } from '~/domain/models/vo/position-sizing-mode-vo'
 import type { FillTiming } from '~/domain/models/vo/fill-timing-vo'
 import type { ParameterSweepDto } from '~/domain/models/dto/parameter-sweep-dto'
+import type { BacktestExecutionDto } from '~/domain/models/dto/backtest-execution-dto'
 import type { WalkForwardValidationDto } from '~/domain/models/dto/walk-forward-validation-dto'
 
 /**
@@ -52,5 +53,7 @@ export class TradingStrategyBacktestRequestDto {
      * 它跟著參數掃描走：沒有掃描軸時它不算數。
      */
     public readonly walkForwardValidation: WalkForwardValidationDto | null = null,
+    /** 這一次怎麼操作；`null` 就是單一倉位（與執行模式出現以前一樣）。 */
+    public readonly execution: BacktestExecutionDto | null = null,
   ) {}
 }

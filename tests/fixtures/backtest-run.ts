@@ -40,6 +40,7 @@ export function buildBacktestRun(overrides: Partial<{
   parameterSweepMatrix: ParameterSweepMatrix | null
   walkForwardValidation: BacktestRunWalkForwardValidation | null
   walkForwardValidationResult: WalkForwardValidationResult | null
+  executionMode: string
 }> = {}): BacktestRun {
   return new BacktestRun(
     overrides.id ?? 40,
@@ -66,6 +67,7 @@ export function buildBacktestRun(overrides: Partial<{
     overrides.parameterSweepMatrix ?? null,
     overrides.walkForwardValidation ?? null,
     overrides.walkForwardValidationResult ?? null,
+    overrides.executionMode,
   )
 }
 

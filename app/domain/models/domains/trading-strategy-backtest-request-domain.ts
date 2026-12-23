@@ -2,11 +2,12 @@ import type Decimal from 'decimal.js'
 import type { TradingStrategyBacktestRequestDto } from '~/domain/models/dto/trading-strategy-backtest-request-dto'
 import type { PositionSizingMode } from '~/domain/models/vo/position-sizing-mode-vo'
 import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
+import type { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
 import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-conditions-domain'
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
-import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
-import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
+import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import type { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * Domain Model：一次交易策略回測的請求，建構當下即驗證。
@@ -22,6 +23,7 @@ import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forwar
  */
 export class TradingStrategyBacktestRequestDomain {
   readonly tradingStrategyId: number
+  /** 重演投資組合時用不到它。 */
   readonly symbol: string
   readonly startTime: Date
   readonly endTime: Date
@@ -46,6 +48,8 @@ export class TradingStrategyBacktestRequestDomain {
   readonly parameterSweep: ParameterSweepDomain | null
   /** 參數掃描底下的滾動驗證；`null` 就是不做。 */
   readonly walkForwardValidation: WalkForwardValidationDomain | null
+  /** 這一次怎麼操作；沒說就是單一倉位。 */
+  readonly execution: BacktestExecutionDomain
 
   constructor(requestDto: TradingStrategyBacktestRequestDto) {
     if (requestDto.tradingStrategyId === 0) {
@@ -53,15 +57,19 @@ export class TradingStrategyBacktestRequestDomain {
         '請先存下這一份交易策略，才能拿它重演', 'Save this trading strategy before replaying it'))
     }
 
+    const conditionsDomain = new BacktestConditionsDomain(requestDto)
+    this.execution = conditionsDomain.execution
+
+    // 投資組合自己說有哪些標的，那時這一格不在畫面上。
     const normalizedSymbol = requestDto.symbol.trim()
-    if (normalizedSymbol === '') {
+    if (normalizedSymbol === '' && this.execution.portfolio === null) {
       throw new BacktestFieldError('symbol', new LocalizedTextVo('請指定交易標的', 'Symbol is required'))
     }
 
     // 兩種重演共有的那六組條件，一句問完。交易模式傳 null——**這條路問不到它**：
     // 它是那一份交易策略自己記著的，這張表單看不到。所以「現貨開不了槓桿」
     // 那一條由後端回答，回來的拒絕會標在同一組旁邊。
-    new BacktestConditionsDomain(requestDto).validate()
+    conditionsDomain.validate()
 
     this.tradingStrategyId = requestDto.tradingStrategyId
     this.symbol = normalizedSymbol
@@ -76,20 +84,9 @@ export class TradingStrategyBacktestRequestDomain {
     this.exitCostPercentage = requestDto.exitCostPercentage
     this.slippagePercentage = requestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(requestDto.fillTiming)
-    this.parameterSweep = requestDto.parameterSweep === null
-      ? null
-      : new ParameterSweepDomain(requestDto.parameterSweep)
-    this.parameterSweep?.validate()
-    // 滾動驗證跟著參數掃描走：沒有掃描軸、或開關沒開，它就不算數。
-    const walkForwardValidationDto = requestDto.walkForwardValidation
-    this.walkForwardValidation = this.parameterSweep === null
-      || walkForwardValidationDto === null
-      || !walkForwardValidationDto.enabled
-      ? null
-      : new WalkForwardValidationDomain(
-          walkForwardValidationDto, requestDto.startTime, requestDto.endTime, this.parameterSweep.cellCount(), new Date())
-    this.walkForwardValidation?.validate()
-    // 驗證起點與滾動驗證不並存：窗格自己切調參段與驗證段，交易服務也不收兩者一起。
-    this.validationStartTime = this.walkForwardValidation === null ? requestDto.validationStartTime : null
+    conditionsDomain.validateParameterSweep()
+    this.parameterSweep = conditionsDomain.parameterSweep
+    this.walkForwardValidation = conditionsDomain.walkForwardValidation
+    this.validationStartTime = conditionsDomain.validationStartTime
   }
 }

@@ -1,4 +1,4 @@
-import type Decimal from 'decimal.js'
+import Decimal from 'decimal.js'
 import type { IBacktestProxy } from '~/domain/interface/i-backtest-proxy'
 import type { BacktestRequestDomain } from '~/domain/models/domains/backtest-request-domain'
 import type { TradingStrategyBacktestRequestDomain } from '~/domain/models/domains/trading-strategy-backtest-request-domain'
@@ -14,6 +14,7 @@ import { TransactionCostRateDomain } from '~/domain/models/domains/transaction-c
 import { BacktestSlippageDomain } from '~/domain/models/domains/backtest-slippage-domain'
 import { BackendApiProxy } from '~/infrastructure/proxy/backend-api-proxy'
 import type { BackendRequestBody } from '~/infrastructure/proxy/backend-api-proxy'
+import type { DcaPlanDomain } from '~/domain/models/domains/dca-plan-domain'
 import type { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
 import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
 import type { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
@@ -107,13 +108,62 @@ function contractTermsBody(termsDomain: ContractBacktestTermsDomain): Record<str
  *
  * 規則與出場價位同一條——**沒說的不上線**：收盤成交是交易服務本來的讀法，
  * 沒有驗證起點就是不切分。不送它們，「沒動就與今天一樣」在線上就是字面的意思。
+ *
+ * 定期定額累積例外，成交時點**一律送出**：交易服務在那個模式下本來的讀法是下一格開盤，
+ * 省略收盤成交會悄悄換成另一次回測。
  */
 function replayTimingBody(
-  fillTiming: FillTimingDomain, validationStartTime: Date | null,
+  fillTiming: FillTimingDomain, validationStartTime: Date | null, dcaPlan: DcaPlanDomain | null,
 ): Record<string, string> {
   return {
-    ...(fillTiming.isDefault ? {} : { fillTiming: fillTiming.value }),
+    ...(fillTiming.isDefault && dcaPlan === null ? {} : { fillTiming: fillTiming.value }),
     ...(validationStartTime === null ? {} : { validationStartTime: validationStartTime.toISOString() }),
+  }
+}
+
+/** 重演哪些標的：一個標的，或一整個投資組合，**只送其中一種**。權重以字串送出，它是精確小數。 */
+function replayedSymbolsBody(
+  requestDomain: BacktestRequestDomain | TradingStrategyBacktestRequestDomain,
+): BackendRequestBody {
+  const { portfolio } = requestDomain.execution
+
+  return portfolio === null
+    ? { symbol: requestDomain.symbol }
+    : { portfolio: { symbols: portfolio.symbols, weights: portfolio.weights.map(weight => weight.toString()) } }
+}
+
+/**
+ * 錢怎麼進場、怎麼出場那一段：單一倉位說本金、押多少、停在哪裡與兩邊的費率；
+ * 定期定額累積說投入與分批，**其餘一個都不送**——交易服務收到就拒絕。
+ *
+ * 金額以字串送出，理由與回來時相同：它是精確小數。期末天數以數字送出，交易服務不收字串。
+ */
+function moneyBody(requestDomain: BacktestRequestDomain | TradingStrategyBacktestRequestDomain): BackendRequestBody {
+  const { mode, dcaPlan } = requestDomain.execution
+  if (dcaPlan === null) {
+    return {
+      initialCapital: requestDomain.initialCapital.toString(),
+      positionSizingMode: requestDomain.positionSizingMode,
+      positionSizingValue: requestDomain.positionSizingValue.toString(),
+      ...exitLevelsBody(requestDomain.stopLossPercentage, requestDomain.takeProfitPercentage),
+      ...transactionCostsBody(requestDomain.entryCostPercentage, requestDomain.exitCostPercentage),
+    }
+  }
+
+  return {
+    executionMode: mode.value,
+    allowScaleIn: dcaPlan.allowsScaleIn,
+    recurringDeposit: {
+      amount: dcaPlan.depositAmount.toString(),
+      interval: dcaPlan.depositInterval,
+      depositDay: 'firstTradingDay',
+      forceDeployDaysBeforeEnd: dcaPlan.forceDeployDaysBeforeEnd,
+    },
+    orderSizing: {
+      mode: dcaPlan.orderSizingMode,
+      ...(dcaPlan.orderSizingValue === null ? {} : { value: dcaPlan.orderSizingValue.toString() }),
+    },
+    ...transactionCostsBody(requestDomain.entryCostPercentage, new Decimal(0)),
   }
 }
 
@@ -177,24 +227,39 @@ const SCRIPT_FAILED_STATUS = 422
  * 認不得的名字一路往上，變成一則籠統的拒絕——那比標在錯的一格旁邊好。
  */
 const BACKTEST_FIELD_TRANSLATIONS: Readonly<Record<string, BacktestField>> = {
-  timeRange: 'timeRange',
-  initialCapital: 'initialCapital',
-  positionSizingValue: 'positionSizingValue',
+  'timeRange': 'timeRange',
+  'initialCapital': 'initialCapital',
+  'positionSizingValue': 'positionSizingValue',
   // 一個名字蓋住止損與止盈兩格：它們併排填成一組，
   // 而後端那句話已經說出是哪一個距離。
-  exitLevels: 'exitLevels',
+  'exitLevels': 'exitLevels',
   // 同樣一個名字蓋住進場與出場兩個費率。
-  transactionCosts: 'transactionCosts',
+  'transactionCosts': 'transactionCosts',
   // 後端說這一份交易策略的來源彼此對不起來時指的是這一格。畫面上沒有那一格可以標，
   // 所以它落在市場那一格旁邊——那是這張表單上唯一與「要回測什麼」有關的地方。
-  signalSources: 'symbol',
+  'signalSources': 'symbol',
   // 合約重演多問的那三格。
-  leverage: 'leverage',
-  tradingMode: 'tradingMode',
-  slippage: 'slippage',
+  'leverage': 'leverage',
+  'tradingMode': 'tradingMode',
+  'slippage': 'slippage',
   // 短線回測多問的兩格。
-  fillTiming: 'fillTiming',
-  validationStartTime: 'validationStartTime',
+  'fillTiming': 'fillTiming',
+  'validationStartTime': 'validationStartTime',
+  // 定期定額累積的那幾格。整組被拒絕時標在那一組的第一格。
+  'executionMode': 'executionMode',
+  'allowScaleIn': 'executionMode',
+  'recurringDeposit': 'depositAmount',
+  'recurringDeposit.amount': 'depositAmount',
+  'recurringDeposit.interval': 'depositAmount',
+  'recurringDeposit.depositDay': 'depositAmount',
+  'recurringDeposit.forceDeployDaysBeforeEnd': 'forceDeployDaysBeforeEnd',
+  'orderSizing': 'orderSizingValue',
+  'orderSizing.mode': 'orderSizingValue',
+  'orderSizing.value': 'orderSizingValue',
+  // 投資組合的那兩格。整組被拒絕時標在標的那一格。
+  'portfolio': 'portfolioSymbols',
+  'portfolio.symbols': 'portfolioSymbols',
+  'portfolio.weights': 'portfolioWeights',
 }
 
 /**
@@ -236,22 +301,14 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
   /** 重演一支腳本的 body——現貨與合約兩個入口收的是同一份。 */
   private scriptReplayBody(backtestRequestDomain: BacktestRequestDomain) {
     return {
-      symbol: backtestRequestDomain.symbol,
+      ...replayedSymbolsBody(backtestRequestDomain),
       aggregationInterval: backtestRequestDomain.aggregationInterval.value,
       startTime: backtestRequestDomain.startTime.toISOString(),
       endTime: backtestRequestDomain.endTime.toISOString(),
-      // 金額以字串送出，理由與回來時相同：它是精確小數。
-      initialCapital: backtestRequestDomain.initialCapital.toString(),
-      positionSizingMode: backtestRequestDomain.positionSizingMode,
-      positionSizingValue: backtestRequestDomain.positionSizingValue.toString(),
-      ...exitLevelsBody(
-        backtestRequestDomain.stopLossPercentage,
-        backtestRequestDomain.takeProfitPercentage),
-      ...transactionCostsBody(
-        backtestRequestDomain.entryCostPercentage,
-        backtestRequestDomain.exitCostPercentage),
+      ...moneyBody(backtestRequestDomain),
       ...slippageBody(backtestRequestDomain.slippagePercentage),
-      ...replayTimingBody(backtestRequestDomain.fillTiming, backtestRequestDomain.validationStartTime),
+      ...replayTimingBody(
+        backtestRequestDomain.fillTiming, backtestRequestDomain.validationStartTime, backtestRequestDomain.execution.dcaPlan),
       // 指名一支策略腳本時**只送識別碼**，與指標計算同一條規則：算式與旋鈕宣告都在那一支身上，
       // 再送一份只會多出一個可能與它不一致的答案——而從市集加入的那些根本沒有算式可以送。
       //
@@ -320,21 +377,13 @@ export class BacktestProxy extends BackendApiProxy implements IBacktestProxy {
   /** 重演一份交易策略的 body——現貨與合約兩個入口收的是同一份。 */
   private tradingStrategyReplayBody(requestDomain: TradingStrategyBacktestRequestDomain) {
     return {
-      symbol: requestDomain.symbol,
+      ...replayedSymbolsBody(requestDomain),
       startTime: requestDomain.startTime.toISOString(),
       endTime: requestDomain.endTime.toISOString(),
-      // 金額以字串送出，理由與回來時相同：它是精確小數。
-      initialCapital: requestDomain.initialCapital.toString(),
-      positionSizingMode: requestDomain.positionSizingMode,
-      positionSizingValue: requestDomain.positionSizingValue.toString(),
-      // 出場距離在這裡：一份規則對「它的主人能忍多少」沒有意見，
-      // 那是每一次重演自己的事。
-      ...exitLevelsBody(
-        requestDomain.stopLossPercentage, requestDomain.takeProfitPercentage),
-      ...transactionCostsBody(
-        requestDomain.entryCostPercentage, requestDomain.exitCostPercentage),
+      ...moneyBody(requestDomain),
       ...slippageBody(requestDomain.slippagePercentage),
-      ...replayTimingBody(requestDomain.fillTiming, requestDomain.validationStartTime),
+      ...replayTimingBody(
+        requestDomain.fillTiming, requestDomain.validationStartTime, requestDomain.execution.dcaPlan),
       ...parameterSweepBody(requestDomain.parameterSweep),
       ...walkForwardValidationBody(requestDomain.walkForwardValidation),
       // 借錢與交易模式不在這一份裡：現貨重演不收它們，

@@ -4,6 +4,12 @@ import AppPanel from '~/components/atoms/AppPanel.vue'
 import BacktestEquityCurveChart from '~/components/molecules/BacktestEquityCurveChart.vue'
 import BacktestSummaryCard from '~/components/molecules/BacktestSummaryCard.vue'
 import BacktestTradeTable from '~/components/molecules/BacktestTradeTable.vue'
+import DcaDepositTable from '~/components/molecules/DcaDepositTable.vue'
+import DcaMonthlyStatTable from '~/components/molecules/DcaMonthlyStatTable.vue'
+import DcaOrderTable from '~/components/molecules/DcaOrderTable.vue'
+import DcaPerformanceCard from '~/components/molecules/DcaPerformanceCard.vue'
+import PortfolioCorrelationMatrix from '~/components/molecules/PortfolioCorrelationMatrix.vue'
+import PortfolioSymbolResultTable from '~/components/molecules/PortfolioSymbolResultTable.vue'
 import type { BacktestResultDto } from '~/domain/models/dto/backtest-result-dto'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import { useI18n } from 'vue-i18n'
@@ -56,6 +62,13 @@ const { localize } = useLocalizedText()
         </p>
       </header>
 
+      <AppPanel
+        v-if="section.dcaReport"
+        :title="t('backtest.dcaReport.performance')"
+      >
+        <DcaPerformanceCard :dca-report="section.dcaReport" />
+      </AppPanel>
+
       <!-- 三塊東西一起出現：成績單說結論，曲線說形狀，明細說每一筆。 -->
       <AppPanel :title="t('backtest.resultSections.scorecard')">
         <template #meta>
@@ -81,19 +94,68 @@ const { localize } = useLocalizedText()
         :title="t('backtest.resultSections.equityCurve')"
         flush
       >
+        <template
+          v-if="section.dcaReport"
+          #meta
+        >
+          <span data-testid="equity-curve-includes-deposits">{{ t('backtest.dcaReport.equityCurveNote') }}</span>
+        </template>
         <BacktestEquityCurveChart
           :equity-curve="section.chartEquityCurve"
           :time-zone="timeZone"
         />
       </AppPanel>
 
-      <AppPanel :title="t('backtest.resultSections.trades')">
+      <AppPanel
+        v-if="section.dcaReport"
+        :title="t('backtest.dcaReport.monthlyStatement')"
+      >
+        <DcaMonthlyStatTable :monthly-stats="section.dcaReport.monthlyStats" />
+      </AppPanel>
+
+      <template v-if="section.portfolioReport">
+        <AppPanel :title="t('backtest.portfolioReport.symbolResults')">
+          <template #meta>
+            <span data-testid="portfolio-total-trade-count">{{ t('backtest.portfolioReport.totalTradeCount', { count: section.portfolioReport.totalTradeCount }) }}</span>
+          </template>
+          <PortfolioSymbolResultTable
+            :symbol-results="section.portfolioReport.symbolResults"
+            :show-cost-comparison="section.dcaReport !== null"
+          />
+        </AppPanel>
+        <AppPanel :title="t('backtest.portfolioReport.correlationMatrix')">
+          <PortfolioCorrelationMatrix :rows="section.portfolioReport.correlationRows" />
+        </AppPanel>
+      </template>
+
+      <template v-if="section.dcaReport">
+        <AppPanel :title="t('backtest.dcaReport.purchases')">
+          <DcaOrderTable
+            :orders="section.dcaReport.orders"
+            :show-symbol="section.portfolioReport !== null"
+            :time-zone="timeZone"
+          />
+        </AppPanel>
+        <AppPanel :title="t('backtest.dcaReport.deposits')">
+          <DcaDepositTable
+            :deposits="section.dcaReport.deposits"
+            :show-symbol="section.portfolioReport !== null"
+            :time-zone="timeZone"
+          />
+        </AppPanel>
+      </template>
+
+      <AppPanel
+        v-else
+        :title="t('backtest.resultSections.trades')"
+      >
         <BacktestTradeTable
           :closed-trades="section.closedTrades"
           :time-zone="timeZone"
           :show-transaction-costs="section.summary.totalTransactionCost !== null"
           :has-open-position="section.summary.hasOpenPosition"
           :show-contract-figures="section.summary.contract !== null"
+          :show-symbol="section.portfolioReport !== null"
         />
       </AppPanel>
     </section>

@@ -6,11 +6,12 @@ import { AggregationIntervalDomain } from '~/domain/models/domains/aggregation-i
 import { StrategyScriptParametersDomain } from '~/domain/models/domains/strategy-script-parameters-domain'
 import { IndicatorResultTypeDomain } from '~/domain/models/domains/indicator-result-type-domain'
 import { FillTimingDomain } from '~/domain/models/domains/fill-timing-domain'
+import type { BacktestExecutionDomain } from '~/domain/models/domains/backtest-execution-domain'
 import { BacktestConditionsDomain } from '~/domain/models/domains/backtest-conditions-domain'
 import { BacktestFieldError } from '~/domain/errors/backtest-field-error'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
-import { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
-import { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
+import type { ParameterSweepDomain } from '~/domain/models/domains/parameter-sweep-domain'
+import type { WalkForwardValidationDomain } from '~/domain/models/domains/walk-forward-validation-domain'
 
 /**
  * 重演只吃「一個信號」的算式。
@@ -31,6 +32,7 @@ const BACKTEST_RESULT_TYPE: IndicatorResultType = 'signal'
  * 因為兩個去處讀的本來就是同一份算式。
  */
 export class BacktestRequestDomain {
+  /** 重演投資組合時用不到它。 */
   readonly symbol: string
   readonly aggregationInterval: AggregationIntervalDomain
   readonly startTime: Date
@@ -55,10 +57,16 @@ export class BacktestRequestDomain {
   readonly parameterSweep: ParameterSweepDomain | null
   /** 參數掃描底下的滾動驗證；`null` 就是不做。 */
   readonly walkForwardValidation: WalkForwardValidationDomain | null
+  /** 這一次怎麼操作；沒說就是單一倉位。 */
+  readonly execution: BacktestExecutionDomain
 
   constructor(backtestRequestDto: BacktestRequestDto) {
+    const conditionsDomain = new BacktestConditionsDomain(backtestRequestDto)
+    this.execution = conditionsDomain.execution
+
+    // 投資組合自己說有哪些標的，那時這一格不在畫面上。
     const normalizedSymbol = backtestRequestDto.symbol.trim()
-    if (normalizedSymbol === '') {
+    if (normalizedSymbol === '' && this.execution.portfolio === null) {
       throw new BacktestFieldError('symbol', new LocalizedTextVo('請指定交易標的', 'Symbol is required'))
     }
 
@@ -77,7 +85,7 @@ export class BacktestRequestDomain {
     }
 
     // 兩種重演共有的那幾組條件，一句問完。
-    new BacktestConditionsDomain(backtestRequestDto).validate()
+    conditionsDomain.validate()
 
     // 種類不對就當場說清楚，而不是硬套一個「一個信號」的簽章送出去。
     // 硬套的代價是：使用者什麼都沒改，卻收到一句直譯器的型別抱怨——
@@ -112,21 +120,10 @@ export class BacktestRequestDomain {
     this.exitCostPercentage = backtestRequestDto.exitCostPercentage
     this.slippagePercentage = backtestRequestDto.slippagePercentage
     this.fillTiming = new FillTimingDomain(backtestRequestDto.fillTiming)
-    this.parameterSweep = backtestRequestDto.parameterSweep === null
-      ? null
-      : new ParameterSweepDomain(backtestRequestDto.parameterSweep)
-    this.parameterSweep?.validate()
-    // 滾動驗證跟著參數掃描走：沒有掃描軸、或開關沒開，它就不算數。
-    const walkForwardValidationDto = backtestRequestDto.walkForwardValidation
-    this.walkForwardValidation = this.parameterSweep === null
-      || walkForwardValidationDto === null
-      || !walkForwardValidationDto.enabled
-      ? null
-      : new WalkForwardValidationDomain(
-          walkForwardValidationDto, backtestRequestDto.startTime, backtestRequestDto.endTime, this.parameterSweep.cellCount(), new Date())
-    this.walkForwardValidation?.validate()
-    // 驗證起點與滾動驗證不並存：窗格自己切調參段與驗證段，交易服務也不收兩者一起。
-    this.validationStartTime = this.walkForwardValidation === null ? backtestRequestDto.validationStartTime : null
+    conditionsDomain.validateParameterSweep()
+    this.parameterSweep = conditionsDomain.parameterSweep
+    this.walkForwardValidation = conditionsDomain.walkForwardValidation
+    this.validationStartTime = conditionsDomain.validationStartTime
 
     // 旋鈕的規則由它們自己的模型把關，這裡只負責把拒絕說成這個表單聽得懂的話。
     // 它落在算式那一格：參數宣告與算式同屬工作區，而回測這一側沒有參數那一列可以標。

@@ -21,7 +21,10 @@ const { localize } = useLocalizedText()
 
 <template>
   <dl class="backtest-summary-card">
-    <div class="backtest-summary-card__item">
+    <div
+      v-if="summary.showsSinglePositionFigures"
+      class="backtest-summary-card__item"
+    >
       <dt>{{ t('backtest.summaryCard.initialCapital') }}</dt>
       <dd data-testid="summary-initial-capital">
         {{ summary.initialCapital }}
@@ -33,7 +36,10 @@ const { localize } = useLocalizedText()
         {{ summary.finalEquity }}
       </dd>
     </div>
-    <div class="backtest-summary-card__item">
+    <div
+      v-if="summary.showsSinglePositionFigures"
+      class="backtest-summary-card__item"
+    >
       <dt>{{ t('backtest.summaryCard.totalReturnRate') }}</dt>
       <!-- 這一格是整張成績單的第一眼：賺是綠的、賠是紅的，
            掃過去不必先讀數字再判斷正負。 -->
@@ -81,7 +87,10 @@ const { localize } = useLocalizedText()
         {{ t('backtest.summaryCard.buyAndHoldNote') }}
       </p>
     </template>
-    <div class="backtest-summary-card__item">
+    <div
+      v-if="summary.showsSinglePositionFigures"
+      class="backtest-summary-card__item"
+    >
       <dt>{{ t('backtest.summaryCard.winRate') }}</dt>
       <dd data-testid="summary-win-rate">
         {{ localize(summary.winRate) }}
@@ -93,12 +102,15 @@ const { localize } = useLocalizedText()
       唯一說得通的另一種原因。少了左邊這一格，那件事在畫面上完全看不出來。
     -->
     <div class="backtest-summary-card__item">
-      <dt>{{ t('backtest.summaryCard.positionOpenCount') }}</dt>
+      <dt>{{ summary.showsSinglePositionFigures ? t('backtest.summaryCard.positionOpenCount') : t('backtest.summaryCard.purchaseCount') }}</dt>
       <dd data-testid="summary-position-open-count">
         {{ summary.positionOpenCount }}
       </dd>
     </div>
-    <div class="backtest-summary-card__item">
+    <div
+      v-if="summary.showsSinglePositionFigures"
+      class="backtest-summary-card__item"
+    >
       <dt>{{ t('backtest.summaryCard.tradeCount') }}</dt>
       <dd data-testid="summary-trade-count">
         {{ summary.tradeCount }}
@@ -173,7 +185,7 @@ const { localize } = useLocalizedText()
       五格一律顯示，不適用就寫不適用：短線策略要回答的正是這五個問題，
       少一格就少一個答案——而「不適用」本身也是答案（例如一筆都沒虧）。
     -->
-    <template v-if="summary.tradeStatistics">
+    <template v-if="summary.showsSinglePositionFigures && summary.tradeStatistics">
       <div class="backtest-summary-card__item">
         <dt>{{ t('backtest.summaryCard.profitFactor') }}</dt>
         <dd data-testid="summary-profit-factor">
@@ -310,13 +322,7 @@ const { localize } = useLocalizedText()
 
 <style scoped lang="scss">
 .backtest-summary-card {
-  display: grid;
-
-  // 每一格自動排開：寬的時候一排、窄的時候折成兩排三排，
-  // 而不是固定欄數然後在筆電上把數字擠成兩行。
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: spacing('sm');
-  margin: 0;
+  @include report-figures;
 
   &__item {
     display: flex;
@@ -345,39 +351,8 @@ const { localize } = useLocalizedText()
     }
   }
 
-  dt {
-    @include dense-label;
-  }
-
-  dd {
-    margin: 0;
-    color: color('text-strong');
-    font-weight: font-weight('medium');
-    font-size: font-size('lg');
-
-    // 一個長到超出自己那一格的數字要**換行**，不是溢出去蓋掉隔壁那一欄。
-    // 這裡的每一格都是數字，沒有空白可以斷，所以斷在哪裡都行——
-    // 比起讀不出來的一行，折成兩行是好的那一種難看。
-    //
-    // 金額本身已經在 domain 進位過了，正常情況輪不到這一條；
-    // 它擋的是「本金填了一兆」那種真的裝不下的時候。
-    overflow-wrap: anywhere;
-
-    @include numeric;
-  }
-
   &__value {
-    &--positive {
-      color: color('success');
-    }
-
-    &--negative {
-      color: color('danger');
-    }
-
-    &--neutral {
-      color: color('text-strong');
-    }
+    @include profit-tones('text-strong');
   }
 }
 </style>

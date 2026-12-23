@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BACKTEST_RULES, CONTRACT_BACKTEST_RULES } from '~/domain/models/vo/backtest-rule-vo'
+import { BACKTEST_RULES, CONTRACT_BACKTEST_RULES, DCA_BACKTEST_RULES } from '~/domain/models/vo/backtest-rule-vo'
 
 /** 整份說明攤成一段文字，因為讀的人也是一次讀完它。 */
 function guideText(): string {
@@ -74,6 +74,7 @@ describe('回測規則的英文說法', () => {
   it.each([
     ['現貨', BACKTEST_RULES],
     ['合約', CONTRACT_BACKTEST_RULES],
+    ['定期定額累積', DCA_BACKTEST_RULES],
   ])('%s那一份每一條都有英文標題與說明，而且不夾中文', (_kind, rules) => {
     for (const rule of rules) {
       expect(rule.title.in('en')).not.toBe('')
@@ -87,5 +88,24 @@ describe('回測規則的英文說法', () => {
     expect(text).toContain('The replay trades spot only')
     expect(text).toContain('Left blank, nothing is simulated at all')
     expect(text).toContain('it always counts as the stop loss')
+  })
+})
+
+describe('定期定額累積的規則', () => {
+  const textIn = (language: 'zh-TW' | 'en') =>
+    DCA_BACKTEST_RULES.map(rule => `${rule.title.in(language)} ${rule.description.in(language)}`).join('\n')
+
+  it.each([
+    ['賣出不賣', '賣出信號什麼都不賣', 'A sell signal sells nothing'],
+    ['投入不算獲利', '投入的錢不算獲利', 'Deposits are not counted as profit'],
+    ['剩下的預算不併進下一期', '不併進這一期的預算', 'not added to the new budget'],
+    ['算式照樣要回傳信號', '只跑「一個信號」的算式', 'Only "A signal" scripts can be backtested'],
+  ])('說得出%s', (_, chinese, english) => {
+    expect(textIn('zh-TW')).toContain(chinese)
+    expect(textIn('en')).toContain(english)
+  })
+
+  it('不教人怎麼平倉——這個模式沒有平倉', () => {
+    expect(textIn('zh-TW')).not.toContain('平倉')
   })
 })
