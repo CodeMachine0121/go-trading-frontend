@@ -57,11 +57,11 @@
 | Name | Kind | Responsibility | Satisfies |
 | :--- | :--- | :--- | :--- |
 | `ExecutionModeDomain` | Domain model | One mode: whether it accumulates, its default fill timing, its name. Reads an unknown or missing mode as single position. Shared by the form's options and the run list, so the name has one source | US-01, US-03 |
-| `DecimalTextDomain` | Domain model | A number as typed: its exact decimal, or not a number when blank or unreadable | US-01, US-02 |
+| `DecimalInputDomain` | Domain model, **existing** | A number as typed, already used by the trade journals: its exact decimal, or `null` when blank or unreadable. Used for every typed DCA amount and portfolio weight | US-01, US-02 |
 | `DcaPlanDomain` | Domain model | Parses and validates `DcaAccumulationDto`; exposes the parsed values. Same name as the service's | US-01 refusals |
 | `BacktestPortfolioDomain` | Domain model | Validates holdings; total weight; whether a symbol can be added; `splitEqually()`; weights as fractions | US-02 |
 | `BacktestExecutionDomain` | Domain model | Answers `accumulates`, `isPortfolio`, `allowsSegmentsAndSweeps`, `defaultFillTiming`; exposes the `dcaPlan` and `portfolio` in use (`null` otherwise), which validate themselves; `toOverviewDto()`. Accepts `null` and then behaves as single position | US-01, US-02, US-05 |
-| `BacktestExecutionOverviewDto` | DTO | What the form shows: the four answers above, `asksTrancheAmount`, `totalWeightPercentage` (text), `weightsAreBalanced`, `canAddSymbol` | US-01, US-02 |
+| `BacktestExecutionOverviewDto` | DTO | What the form shows: the four answers above, the mode's one-line description, `asksTrancheAmount`, `totalWeightPercentage` (text), `weightsAreBalanced`, `canAddSymbol` | US-01, US-02 |
 
 `BacktestApplication` gains four methods, each a pass-through to `BacktestService`:
 
@@ -127,7 +127,7 @@ Select labels come from the locale catalogue, as in `WalkForwardValidationFields
 | `BacktestConditionsDomain.validate()` | Builds the execution domain. Order follows the form: portfolio → time range → validation start (if allowed) → DCA plan **or** capital, sizing and exit levels → transaction costs → slippage |
 | `BacktestRequestDomain`, `TradingStrategyBacktestRequestDomain` | Expose `execution: BacktestExecutionDomain`. The "symbol is required" check applies to one symbol only. `validationStartTime`, `parameterSweep` and `walkForwardValidation` become `null` when not allowed, **before** they are parsed or validated |
 | `BacktestConditionFields` | `v-model:execution` and `executionOverview`; on a contract account it ignores them and renders exactly today's form. Adds the mode select and portfolio switch, shows the two new molecules, and hides conditions by the overview |
-| Both panes | Use the composable. A computed **effective axes** list is empty when sweeps are not allowed; it replaces `parameterSweepAxes` in the overview, `sweptFields`, the button label, walk-forward and the request. Pass `null` execution on a contract account |
+| Both panes | `novalidate` on the form: the browser's own number check only accepts whole numbers by default, so it would stop a 0.0855 fee or 33.33 weight, and hide the page's own refusals. Use the composable. A computed **effective axes** list is empty when sweeps are not allowed; it replaces `parameterSweepAxes` in the overview, `sweptFields`, the button label, walk-forward and the request. Pass `null` execution on a contract account |
 
 Without the effective-axes step, a hidden sweep would still disable the slippage input and block sending through the walk-forward check.
 

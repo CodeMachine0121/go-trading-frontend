@@ -23,18 +23,18 @@ Expected outcomes are pinned from PRD.md Sections 3 and 4 and from the trading s
 | C11 | US-03 | Opening a DCA run | No initial capital, total return, win rate, trade count, trade statistics or closed trades; the curve says it includes deposits; the opened count is called purchases | Done |
 | C12 | §4 | More than 200 purchases or deposits | 200 at a time, with a count and a button; a new report starts from the first batch | Done |
 | C13 | US-05 | A single-position run, new or stored | No DCA or portfolio block; same items as before | Done |
-| C14 | US-01 | A spot form opens | Single position chosen; every earlier setting shown; no DCA setting | Pending |
-| C15 | US-01 | DCA accumulation chosen | Its settings appear at 10000, monthly, fixed 5000, on, blank; the deposit-day sentence is shown; capital, sizing, exit levels, exit cost, validation start and sweep are gone | Pending |
-| C16 | US-01 | Capital 50000, to DCA and back | Still 50000 | Pending |
-| C17 | US-01 | Stop-loss 5% and a sweep filled in, then DCA and submit | Sent without either, even if the hidden values are invalid | Pending |
-| C18 | US-01 | Fill timing | Starts at next open in DCA; `close` is sent explicitly; each mode remembers its own | Pending |
-| C19 | US-01 | Rule guide in DCA | A sell signal sells nothing; deposits are not counted as profit | Pending |
-| C20 | US-01 | Contract form | Neither execution mode nor portfolio | Pending |
-| C21 | US-01 | Monthly 10000, tranche 5000, last 2 days, submit | Body of ARCH §5.1 on both endpoints, day count as a number; "submitted" and the run in the list | Pending |
-| C22 | US-01 | Deposit 0 / blank / unreadable; tranche 0 / blank; forced days -1 / 1.5 / unreadable | Nothing sent; the field says "greater than zero" / "a whole number, zero or more" | Pending |
-| C23 | US-01 | Half of the remaining budget | No amount asked; sent without `value` | Pending |
-| C24 | US-01 | Forced days blank or 0 | Sent as the number 0 | Pending |
-| C25 | US-01 | The service refuses a DCA field | Its sentence next to the matching setting (ARCH §5.3) | Pending |
+| C14 | US-01 | A spot form opens | Single position chosen; every earlier setting shown; no DCA setting | Done |
+| C15 | US-01 | DCA accumulation chosen | Its settings appear at 10000, monthly, fixed 5000, on, blank; the deposit-day sentence is shown; capital, sizing, exit levels, exit cost, validation start and sweep are gone | Done |
+| C16 | US-01 | Capital 50000, to DCA and back | Still 50000 | Done |
+| C17 | US-01 | Stop-loss 5% and a sweep filled in, then DCA and submit | Sent without either, even if the hidden values are invalid | Done |
+| C18 | US-01 | Fill timing | Starts at next open in DCA; `close` is sent explicitly; each mode remembers its own | Done |
+| C19 | US-01 | Rule guide in DCA | A sell signal sells nothing; deposits are not counted as profit | Done |
+| C20 | US-01 | Contract form | Neither execution mode nor portfolio | Done |
+| C21 | US-01 | Monthly 10000, tranche 5000, last 2 days, submit | Body of ARCH §5.1 on both endpoints, day count as a number; "submitted" and the run in the list | Done |
+| C22 | US-01 | Deposit 0 / blank / unreadable; tranche 0 / blank; forced days -1 / 1.5 / unreadable | Nothing sent; the field says "greater than zero" / "a whole number, zero or more" | Done |
+| C23 | US-01 | Half of the remaining budget | No amount asked; sent without `value` | Done |
+| C24 | US-01 | Forced days blank or 0 | Sent as the number 0 | Done |
+| C25 | US-01 | The service refuses a DCA field | Its sentence next to the matching setting (ARCH §5.3) | Done |
 | C26 | US-03 | List: DCA one symbol; DCA portfolio; single; no mode said | "DCA accumulation · 0050 · 1 day"; "DCA accumulation · Portfolio · 0050, 2330 · 1 day"; "0050 · 1 day"; same as single | Pending |
 | C27 | US-04 | Portfolio 0050, 2330, 2454 | Combined scorecard and curve, total trade count; one line per symbol with weight, final equity, return, drawdown, trades; 3×3 matrix labelled on both edges | Pending |
 | C28 | US-04 | Correlation null | "—" | Pending |
