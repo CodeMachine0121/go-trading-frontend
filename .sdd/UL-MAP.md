@@ -3,7 +3,7 @@
 **Project:** go-trading-frontend
 **Bounded Context:** K 線行情操作介面（K-Line Market Data Console）
 **Maintainer:** James Hsueh
-**Last Updated:** 2026-12-18
+**Last Updated:** 2026-12-23
 
 > 本文件只記錄**現在有效的詞彙**，不記錄變更歷史。詞彙不再使用就直接刪除該列。
 >
@@ -255,6 +255,26 @@
 | 風險調整後報酬 | *(尚未實作)* `BacktestRiskAdjustedReturnDto` | 夏普比率／索提諾比率／卡瑪比率 | 成績單上由交易服務用完整資金曲線算好的三格（每日報酬、台股 252／加密貨幣 365 天年化、無風險利率 0）；網頁不計算。寫到兩位小數、負值照寫，算不出來或交易服務沒回報（舊回測輪次）寫「不適用」；下方一行讀法說明一律顯示 | Confirmed |
 | 曲線取樣 | `EquityCurveSamplingDomain` | — | 畫資金曲線時點數超過兩千，就把曲線切成一千段、每段留最高與最低兩點，頭尾一定在。**只影響畫圖**，成績單的數字一律照完整結果 | Confirmed |
 | 重演逾時 | `BacktestTimeAllowanceSpentError` | 這一次沒在時間內跑完 | 交易服務說整次重演沒在允許時間內跑完：**沒有成績單**，建議縮短期間或改用粗一點的彙總刻度。與算式失敗、請求被拒、後端壞了分開說 | Confirmed |
+| 執行模式 | *(尚未實作)* `BacktestExecutionDomain` | 執行模式／Execution mode | 沿用後端：一次現貨回測怎麼用錢。**單一倉位**（預設）或**定期定額累積**。兩張現貨回測表單都有這一格，合約的沒有。換模式時用不到的條件收起來、**不送出、也不清掉已填的字** | Archeology |
+| 定期定額累積 | *(尚未實作)* `DcaPlanDomain` | 定期定額累積／DCA accumulation | 沿用後端：從零開始、只靠定期入金、只買不賣。沒有初始資金、每次開倉押多少、出場價位、出場成本、驗證起點、參數掃描與滾動驗證。成交時點從「下一格開盤成交」開始，而且一定送出 | Archeology |
+| 定期入金 | *(尚未實作)* `DcaAccumulationDto.depositAmount`／`depositInterval` | 每期入金／Deposit per period | 沿用後端：每月或每週第一個交易日存進的固定金額，必須大於零。入金日只有一種，畫面用一句話說，不問 | Archeology |
+| 當期剩餘預算 | *(尚未實作)* `currentMonthRemainingBudget` | 當期剩餘預算／Remaining budget | 沿用後端：這一期入金還沒花掉的部分。每週入金時欄位名仍叫 month，畫面一律說「當期」 | Archeology |
+| 單筆下單金額 | *(尚未實作)* `orderSizing` | 單筆下單金額／Tranche size | 沿用後端：一次買入信號花多少——固定金額，或當期剩餘預算的一半（那時不問金額）。與單一倉位的「每次開倉押多少」是兩件事 | Archeology |
+| 持有中加碼 | *(尚未實作)* `allowScaleIn` | 持有中加碼／Scale in while holding | 沿用後端：已經持有時再聽到買入要不要再買；預設開 | Archeology |
+| 期末強制買進 | *(尚未實作)* `forceDeployDaysBeforeEnd` | 期末強制買進（最後幾個交易日）／Forced period-end purchase | 沿用後端：把當期剩餘預算一次買完的那幾天。零或以上的整數；**留白就是不強制** | Archeology |
+| 現金流績效 | *(尚未實作)* `DcaPerformanceCard` | 現金流績效／Cash-flow performance | 定期定額累積的回測點開後的第一塊：累積投入本金、期末市值、時間加權報酬率、資金加權年化報酬率、月勝率與月初定期定額對照 | Archeology |
+| 累積投入本金 | *(尚未實作)* `totalDepositedCapital` | 累積投入本金／Total deposited | 沿用後端：所有定期入金的總和 | Archeology |
+| 時間加權報酬率 | *(尚未實作)* `twr` | 時間加權報酬率（TWR）／Time-weighted return | 沿用後端：入金不算獲利的報酬率。累積模式裡它就是總報酬率，所以成績單不再重寫一次 | Archeology |
+| 資金加權年化報酬率 | *(尚未實作)* `xirr` | 資金加權年化報酬率（XIRR）／Money-weighted annual return | 沿用後端：讓每一筆入金與期末市值平衡的年化報酬率；算不出來寫「無法計算」，不是 0% | Archeology |
+| 月勝率 | *(尚未實作)* `monthlyWinRate` | 月勝率／Monthly win rate | 沿用後端：有賺的月份 ÷ 完整交易月份；一個完整月份都沒有寫「不適用」。與已平倉交易的**勝率**是兩件事 | Archeology |
+| 月初定期定額對照 | *(尚未實作)* `dcaBaselineComparison` | 月初定期定額對照／First-day DCA comparison | 沿用後端：同樣的入金在每期第一個交易日全額買進。四格：對照平均成本、策略平均成本、平均成本降低（省到的正、上賺色）、多買到的股數 | Archeology |
+| 每月結算 | *(尚未實作)* `monthlyStats` | 每月結算／Monthly statement | 每個**完整交易月份**一列：入金、投入、當月平均成本、月底市值、月報酬率。頭尾不完整的月份沒有列 | Archeology |
+| 買進明細 | *(尚未實作)* `DcaOrderTable` | 買進明細／Purchases | 定期定額累積的每一筆買進與原因（買入信號／期末強制買進）；取代永遠是空的交易明細 | Archeology |
+| 入金紀錄 | *(尚未實作)* `DcaDepositTable` | 入金紀錄／Deposits | 每一筆定期入金與入金後的現金、當期剩餘預算、累積投入本金 | Archeology |
+| 投資組合回測 | *(尚未實作)* `BacktestPortfolioDomain` | 投資組合／Portfolio | 沿用後端：一次重演 1 到 10 個同市場標的，一筆回測輪次。列表寫「投資組合 · 0050、2330、2454」。與機器人的**資金分配**是兩件事 | Archeology |
+| 投資組合權重 | *(尚未實作)* `BacktestPortfolioHoldingDto.weightPercentage` | 權重（%）／Weight (%) | 沿用後端：每個大於零、合計 100%（容許誤差 ±0.1 個百分點）。**畫面用百分比，送出時換成比例** | Archeology |
+| 總交易次數 | *(尚未實作)* `totalTradeCount` | 總交易次數／Total trades | 投資組合裡所有標的的開倉次數（累積模式是買進次數）加總，後端算好 | Archeology |
+| 相關性矩陣 | *(尚未實作)* `correlationMatrix` | 相關性矩陣／Correlation matrix | 沿用後端：兩兩標的每日報酬率的相關係數，兩位小數；算不出來寫「—」。不上色 | Archeology |
 | 合約交易明細 | `ContractClosedTradeDto` | 槓桿／數量／保證金／資金費用 | 合約重演每一筆多出的四欄；方向照實寫做多或做空 | Confirmed |
 | 開倉次數 | `positionOpenCount` | 開倉次數 | 這一次重演實際開成幾個倉。**被跳過的開倉不算**（錢不夠押），**結束時還開著的那一個算**。**一律顯示**，與交易次數並排——兩者不相等就代表現在還抱著一注，而那正是一張空明細唯一說得通的另一種原因 | Confirmed |
 | 交易次數 | `tradeCount` | 交易次數 | 已平倉交易的筆數。**還開著的那一注不算**——它沒有出場。所以它可能小於開倉次數 | Confirmed |
@@ -422,6 +442,8 @@
 | 刪除一筆交易 | *(尚未實作)* | 使用者在交易詳情按刪除並確認 | 回列表，那一筆不在了 | **要先在頁面內確認**，說明成交、附註、檢討一併刪除且無法復原 |
 | 看實盤 vs 回測 | *(尚未實作)* | 使用者打開一份策略的對照 | 每個標的一列並排實盤與回測 | 回測欄先顯示重演中；個別失敗寫原因、實盤照常呈現 |
 | 送出回測 | `BacktestApplication.submit*` | 使用者在回測區塊按開始回測 | 送到後端，拿到輪次後顯示「已送出，輪次 #N」並把它插到列表最上面 | 欄位錯誤就地擋下；後端拒絕原話呈現；每人上限滿時寫「你同時最多 N 筆，等其中一筆結束再送」 |
+| 切換執行模式 | *(尚未實作)* `useBacktestExecution` | 使用者在現貨回測表單挑執行模式 | 用不到的條件收起來、用得到的出現，成交時點換成那個模式自己記著的那一種 | 收起來的不送出、不擋送出，切回來時已填的字還在 |
+| 平均分配權重 | *(尚未實作)* `BacktestApplication.splitPortfolioEqually` | 使用者在投資組合那一塊按平均分配 | 每個標的分到同樣的百分比，寫到兩位小數 | 進位的零頭落在容許誤差之內 |
 | 更新我的回測列表 | `useBacktestRuns` | 列表裡有排隊中或進行中 | 每幾秒向後端重讀，用背景方式 | 全部結束或離開頁面就停 |
 | 取消回測輪次 | `BacktestApplication.cancelRun` | 使用者按列上的取消 | 後端取消後徽章變已取消 | 已結束的沒有取消按鈕 |
 | 看回測成績單 | `BacktestApplication.getRun` | 使用者點一筆完成的輪次 | 取回完整成績單，用既有的成績單畫面呈現 | 失敗或已取消的只顯示原因 |
@@ -550,6 +572,11 @@
 | 交易日誌的導覽位置 | 側欄一格；窄螢幕收在「更多」 | 交易日誌 | 不佔底部分頁列五格之一 |
 | 統計期間選項 | 最近 7 天／30 天（預設）／90 天／全部 | 期間 | 沿用交易服務 |
 | 選優指標 | `totalReturnRate`／`maximumDrawdown`／`winRate` | 總報酬率／最大回撤／勝率 | 滾動驗證挑格子所依的數字；預設 `totalReturnRate` |
+| 執行模式 | `singlePosition`／`dcaAccumulation` | 單一倉位／定期定額累積 | 預設 `singlePosition`，那時根本不送 |
+| 入金週期 | `monthly`／`weekly` | 每月／每週 | 預設 `monthly` |
+| 入金日 | `firstTradingDay` | 每期第一個交易日 | 只有一種，畫面不問 |
+| 單筆下單方式 | `fixedAmount`／`halfRemainingBudget` | 固定金額／當期剩餘預算的一半 | 預設 `fixedAmount`；後者沒有金額那一格 |
+| 買進原因 | `signal`／`forceDeployAtPeriodEnd` | 買入信號／期末強制買進 | 買進明細的一欄 |
 
 ---
 
