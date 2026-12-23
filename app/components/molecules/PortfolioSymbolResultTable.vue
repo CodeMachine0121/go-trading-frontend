@@ -8,6 +8,9 @@ const { symbolResults, showCostComparison = false } = defineProps<{
   showCostComparison?: boolean
 }>()
 
+/** 平均成本對照佔的那三欄。 */
+const COST_COMPARISON_COLUMN_COUNT = 3
+
 const { t } = useI18n()
 const { localize } = useLocalizedText()
 </script>
@@ -85,6 +88,16 @@ const { localize } = useLocalizedText()
               :class="`portfolio-symbol-result-table__tone--${symbolResult.baselineComparison.costReductionTone}`"
             >
               {{ localize(symbolResult.baselineComparison.costReduction) }}
+            </td>
+          </template>
+          <!-- 沒有對照的那一列照樣填滿三格，才與表頭對得齊。 -->
+          <template v-else-if="showCostComparison">
+            <td
+              v-for="column in COST_COMPARISON_COLUMN_COUNT"
+              :key="column"
+              class="portfolio-symbol-result-table__number"
+            >
+              —
             </td>
           </template>
         </tr>

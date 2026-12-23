@@ -54,6 +54,14 @@ describe('BacktestResultSections 投資組合', () => {
     ])
   })
 
+  it('有一個標的沒有成本對照時，那三格寫「—」，整列仍與表頭對齊', () => {
+    const wrapper = mountSections(buildPortfolioReport(null), buildDcaReport({ baselineComparison: null }))
+    const row = rowTexts(wrapper, 'portfolio-symbol-result-row')[0]
+
+    expect(row).toHaveLength(9)
+    expect(row?.slice(6)).toEqual(['—', '—', '—'])
+  })
+
   it('相關係數矩陣兩邊都標著標的', () => {
     const wrapper = mountSections(buildPortfolioReport())
 
