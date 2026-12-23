@@ -179,6 +179,11 @@ function updateExecution(changes: Partial<BacktestExecutionDto>) {
   execution.value = new BacktestExecutionDto(changed.executionMode, changed.dcaAccumulation, changed.portfolio)
 }
 
+/** 合約帳戶沒有執行模式與投資組合：不論執行設定是什麼，畫的都是合約那一張表單。 */
+const accumulates = computed(() => !replaysOnContractAccount && executionOverview.accumulates)
+const allowsSegmentsAndSweeps = computed(
+  () => replaysOnContractAccount || executionOverview.allowsSegmentsAndSweeps)
+
 function isSwept(field: ParameterSweepField): boolean {
   return sweptFields.includes(field)
 }
@@ -300,7 +305,7 @@ function isSwept(field: ParameterSweepField): boolean {
       驗證起點緊跟在起訖之後：它切的正是那一段，而它的規則（落在期間之內）也是關於那兩格。
     -->
     <FormField
-      v-if="executionOverview.allowsSegmentsAndSweeps && !submitsWalkForwardValidation"
+      v-if="allowsSegmentsAndSweeps && !submitsWalkForwardValidation"
       :label="t('backtest.conditionFields.validationStartTime')"
       :hint="t('backtest.conditionFields.validationStartTimeHint', { cityName: localize(timeZone.cityName) })"
       :error-message="validationStartTimeError"
@@ -335,7 +340,7 @@ function isSwept(field: ParameterSweepField): boolean {
 
     <!-- 定期定額累積的設定擺在本金與押多少的位置：兩者回答的是同一件事——錢怎麼進場。 -->
     <DcaAccumulationFields
-      v-if="executionOverview.accumulates"
+      v-if="accumulates"
       class="backtest-condition-fields__dca-accumulation"
       :model-value="execution.dcaAccumulation"
       :asks-tranche-amount="executionOverview.asksTrancheAmount"
@@ -443,7 +448,7 @@ function isSwept(field: ParameterSweepField): boolean {
     </template>
 
     <p
-      v-else-if="!executionOverview.accumulates"
+      v-else-if="!accumulates"
       class="backtest-condition-fields__note backtest-condition-fields__trading-mode"
       data-testid="backtest-trading-mode-note"
     >
@@ -455,7 +460,7 @@ function isSwept(field: ParameterSweepField): boolean {
       「留白就不模擬」那句話被摺成一疊時，就沒有人會讀它。
     -->
     <FormField
-      v-if="!executionOverview.accumulates"
+      v-if="!accumulates"
       :label="t('backtest.conditionFields.exitLevels')"
       class="backtest-condition-fields__exit-levels"
       :hint="t('backtest.conditionFields.exitLevelsHint')"
@@ -512,7 +517,7 @@ function isSwept(field: ParameterSweepField): boolean {
     <FormField
       :label="t('backtest.conditionFields.transactionCosts')"
       class="backtest-condition-fields__transaction-costs"
-      :hint="executionOverview.accumulates
+      :hint="accumulates
         ? t('backtest.conditionFields.purchaseCostsHint')
         : t('backtest.conditionFields.transactionCostsHint')"
       :error-message="transactionCostsError"
@@ -539,7 +544,7 @@ function isSwept(field: ParameterSweepField): boolean {
           </small>
         </label>
         <label
-          v-if="!executionOverview.accumulates"
+          v-if="!accumulates"
           class="backtest-condition-fields__paired-input"
         >
           <span>{{ t('backtest.conditionFields.exitCostPercentage') }}</span>
