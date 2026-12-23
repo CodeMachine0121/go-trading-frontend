@@ -2,6 +2,7 @@ import type { backtestTraditionalChineseMessages } from '~/locales/traditional-c
 
 export const backtestEnglishMessages: typeof backtestTraditionalChineseMessages = {
   common: {
+    symbol: 'Symbol',
     ruleGuideTitle: 'What rules the backtest follows',
     conditionsTitle: 'Backtest conditions',
     onlyThisRun: 'This run only',
@@ -134,6 +135,17 @@ export const backtestEnglishMessages: typeof backtestTraditionalChineseMessages 
     equityCurve: 'Equity curve',
     trades: 'Trades',
   },
+  portfolioReport: {
+    symbolResults: 'Results by symbol',
+    totalTradeCount: 'Total trades: {count}',
+    weight: 'Weight',
+    finalEquity: 'Final equity',
+    totalReturnRate: 'Return',
+    maximumDrawdown: 'Maximum drawdown',
+    tradeCount: 'Trades',
+    correlationMatrix: 'Correlation matrix',
+    correlationNote: 'How closely the daily returns of two symbols move together: 1 is in step, 0 is unrelated, -1 is opposite. "—" means it cannot be measured.',
+  },
   dcaReport: {
     performance: 'Cash-flow performance',
     totalDeposited: 'Total deposited',
@@ -159,7 +171,6 @@ export const backtestEnglishMessages: typeof backtestTraditionalChineseMessages 
     monthlyReturn: 'Monthly return',
     purchases: 'Purchases',
     noPurchases: 'In this period nothing was bought.',
-    symbol: 'Symbol',
     purchaseTime: 'Bought ({cityName})',
     reason: 'Reason',
     amount: 'Amount',

@@ -17,6 +17,7 @@ const {
   showTransactionCosts = false,
   hasOpenPosition = false,
   showContractFigures = false,
+  showSymbol = false,
 } = defineProps<{
   closedTrades: readonly ClosedTradeDto[]
   timeZone: TimeZoneDto
@@ -31,6 +32,8 @@ const {
   hasOpenPosition?: boolean
   /** 這一次是合約重演：每一筆多出槓桿、數量、保證金與資金費用。 */
   showContractFigures?: boolean
+  /** 好幾個標的放在一起時，每一列要說它是誰的。 */
+  showSymbol?: boolean
 }>()
 
 const { shownRows: shownTrades, exceedsOneBatch, hasMore, showMore } = useRowBatches(() => closedTrades)
@@ -76,6 +79,12 @@ const { localize } = useLocalizedText()
     <table class="backtest-trade-table">
       <thead>
         <tr>
+          <th
+            v-if="showSymbol"
+            scope="col"
+          >
+            {{ t('backtest.common.symbol') }}
+          </th>
           <th scope="col">
             {{ t('backtest.tradeTable.direction') }}
           </th>
@@ -145,6 +154,9 @@ const { localize } = useLocalizedText()
           :key="index"
           data-testid="trade-row"
         >
+          <td v-if="showSymbol">
+            {{ closedTrade.symbol }}
+          </td>
           <td>{{ localize(closedTrade.directionLabel) }}</td>
           <td>{{ timeZone.formatDateTime(closedTrade.entryTime) }}</td>
           <td class="backtest-trade-table__number">

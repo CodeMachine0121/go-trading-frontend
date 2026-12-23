@@ -37,7 +37,7 @@ const { localize } = useLocalizedText()
             v-if="showSymbol"
             scope="col"
           >
-            {{ t('backtest.dcaReport.symbol') }}
+            {{ t('backtest.common.symbol') }}
           </th>
           <th scope="col">
             {{ t('backtest.dcaReport.purchaseTime', { cityName: localize(timeZone.cityName) }) }}

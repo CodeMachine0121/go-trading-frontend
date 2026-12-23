@@ -151,6 +151,7 @@ export class BacktestDomain {
       this.backtest.dcaReport === null
         ? null
         : this.backtest.dcaReport.toDomain().toDto(this.backtest.finalEquity),
+      this.backtest.portfolioReport === null ? null : this.backtest.portfolioReport.toDomain().toDto(),
     )
   }
 
@@ -230,6 +231,7 @@ export class BacktestDomain {
             this.price(closedTrade.contractFigures.quantity),
             this.amount(closedTrade.stake),
             this.amount(closedTrade.contractFigures.fundingFee)),
+      closedTrade.symbol,
     )
   }
 

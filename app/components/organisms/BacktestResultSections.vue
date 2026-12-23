@@ -8,6 +8,8 @@ import DcaDepositTable from '~/components/molecules/DcaDepositTable.vue'
 import DcaMonthlyStatTable from '~/components/molecules/DcaMonthlyStatTable.vue'
 import DcaOrderTable from '~/components/molecules/DcaOrderTable.vue'
 import DcaPerformanceCard from '~/components/molecules/DcaPerformanceCard.vue'
+import PortfolioCorrelationMatrix from '~/components/molecules/PortfolioCorrelationMatrix.vue'
+import PortfolioSymbolResultTable from '~/components/molecules/PortfolioSymbolResultTable.vue'
 import type { BacktestResultDto } from '~/domain/models/dto/backtest-result-dto'
 import type { TimeZoneDto } from '~/domain/models/dto/time-zone-dto'
 import { useI18n } from 'vue-i18n'
@@ -104,19 +106,40 @@ const { localize } = useLocalizedText()
         />
       </AppPanel>
 
-      <template v-if="section.dcaReport">
-        <AppPanel :title="t('backtest.dcaReport.monthlyStatement')">
-          <DcaMonthlyStatTable :monthly-stats="section.dcaReport.monthlyStats" />
+      <AppPanel
+        v-if="section.dcaReport"
+        :title="t('backtest.dcaReport.monthlyStatement')"
+      >
+        <DcaMonthlyStatTable :monthly-stats="section.dcaReport.monthlyStats" />
+      </AppPanel>
+
+      <template v-if="section.portfolioReport">
+        <AppPanel :title="t('backtest.portfolioReport.symbolResults')">
+          <template #meta>
+            <span data-testid="portfolio-total-trade-count">{{ t('backtest.portfolioReport.totalTradeCount', { count: section.portfolioReport.totalTradeCount }) }}</span>
+          </template>
+          <PortfolioSymbolResultTable
+            :symbol-results="section.portfolioReport.symbolResults"
+            :show-cost-comparison="section.dcaReport !== null"
+          />
         </AppPanel>
+        <AppPanel :title="t('backtest.portfolioReport.correlationMatrix')">
+          <PortfolioCorrelationMatrix :rows="section.portfolioReport.correlationRows" />
+        </AppPanel>
+      </template>
+
+      <template v-if="section.dcaReport">
         <AppPanel :title="t('backtest.dcaReport.purchases')">
           <DcaOrderTable
             :orders="section.dcaReport.orders"
+            :show-symbol="section.portfolioReport !== null"
             :time-zone="timeZone"
           />
         </AppPanel>
         <AppPanel :title="t('backtest.dcaReport.deposits')">
           <DcaDepositTable
             :deposits="section.dcaReport.deposits"
+            :show-symbol="section.portfolioReport !== null"
             :time-zone="timeZone"
           />
         </AppPanel>
@@ -132,6 +155,7 @@ const { localize } = useLocalizedText()
           :show-transaction-costs="section.summary.totalTransactionCost !== null"
           :has-open-position="section.summary.hasOpenPosition"
           :show-contract-figures="section.summary.contract !== null"
+          :show-symbol="section.portfolioReport !== null"
         />
       </AppPanel>
     </section>

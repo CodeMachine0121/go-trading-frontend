@@ -1,6 +1,7 @@
 import type Decimal from 'decimal.js'
 import type { PositionDirection } from '~/domain/models/vo/position-direction-vo'
 import type { TradeExitReason } from '~/domain/models/vo/trade-exit-reason-vo'
+import type { BacktestPortfolioReport } from '~/domain/models/entities/backtest-portfolio-report'
 import type { BacktestDcaReport } from '~/domain/models/entities/backtest-dca-report'
 import { BacktestDomain } from '~/domain/models/domains/backtest-domain'
 
@@ -41,6 +42,8 @@ export class ClosedTrade {
     public readonly exitCost: Decimal,
     /** 合約重演那一筆多出的幾格。現貨重演的每一筆都是 `null`。 */
     public readonly contractFigures: ContractTradeFigures | null = null,
+    /** 投資組合的交易才說是哪一個標的；一個標的的重演不說，是 `null`。 */
+    public readonly symbol: string | null = null,
   ) {}
 }
 
@@ -202,6 +205,8 @@ export class Backtest {
     public readonly buyAndHoldBenchmark: BacktestBuyAndHoldBenchmark | null = null,
     /** 定期定額累積多出的那一塊；單一倉位是 `null`。 */
     public readonly dcaReport: BacktestDcaReport | null = null,
+    /** 投資組合多出的那一塊；一個標的是 `null`。 */
+    public readonly portfolioReport: BacktestPortfolioReport | null = null,
   ) {}
 
   toDomain(): BacktestDomain {

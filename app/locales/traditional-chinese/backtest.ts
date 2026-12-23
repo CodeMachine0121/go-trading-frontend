@@ -1,5 +1,6 @@
 export const backtestTraditionalChineseMessages = {
   common: {
+    symbol: '交易標的',
     ruleGuideTitle: '回測照什麼規則走',
     conditionsTitle: '回測條件',
     onlyThisRun: '只影響這一次',
@@ -132,6 +133,17 @@ export const backtestTraditionalChineseMessages = {
     equityCurve: '資金曲線',
     trades: '交易明細',
   },
+  portfolioReport: {
+    symbolResults: '各標的結果',
+    totalTradeCount: '總交易次數：{count}',
+    weight: '權重',
+    finalEquity: '最後剩多少',
+    totalReturnRate: '報酬率',
+    maximumDrawdown: '最大回撤',
+    tradeCount: '交易次數',
+    correlationMatrix: '相關係數矩陣',
+    correlationNote: '兩個標的的每日報酬有多同步：1 是同進同退，0 是沒有關係，-1 是完全相反。「—」是量不出來。',
+  },
   dcaReport: {
     performance: '現金流績效',
     totalDeposited: '累積投入本金',
@@ -157,7 +169,6 @@ export const backtestTraditionalChineseMessages = {
     monthlyReturn: '月報酬率',
     purchases: '買進明細',
     noPurchases: '這段期間一次都沒有買進。',
-    symbol: '交易標的',
     purchaseTime: '買進時間（{cityName}）',
     reason: '原因',
     amount: '金額',

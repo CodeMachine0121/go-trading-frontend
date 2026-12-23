@@ -35,12 +35,12 @@ Expected outcomes are pinned from PRD.md Sections 3 and 4 and from the trading s
 | C23 | US-01 | Half of the remaining budget | No amount asked; sent without `value` | Done |
 | C24 | US-01 | Forced days blank or 0 | Sent as the number 0 | Done |
 | C25 | US-01 | The service refuses a DCA field | Its sentence next to the matching setting (ARCH §5.3) | Done |
-| C26 | US-03 | List: DCA one symbol; DCA portfolio; single; no mode said | "DCA accumulation · 0050 · 1 day"; "DCA accumulation · Portfolio · 0050, 2330 · 1 day"; "0050 · 1 day"; same as single | Pending |
-| C27 | US-04 | Portfolio 0050, 2330, 2454 | Combined scorecard and curve, total trade count; one line per symbol with weight, final equity, return, drawdown, trades; 3×3 matrix labelled on both edges | Pending |
-| C28 | US-04 | Correlation null | "—" | Pending |
-| C29 | US-04 | Portfolio in DCA | No combined comparison; each line has its own costs and reduction | Pending |
-| C30 | US-04 | Closed trade, purchase, deposit of 2330 | Each line shows 2330 | Pending |
-| C31 | US-04 | Portfolio run; failed portfolio run | "Portfolio · 0050, 2330, 2454"; the reason names 2454 | Pending |
+| C26 | US-03 | List: DCA one symbol; DCA portfolio; single; no mode said | "DCA accumulation · 0050 · 1 day"; "DCA accumulation · Portfolio · 0050, 2330 · 1 day"; "0050 · 1 day"; same as single | Done |
+| C27 | US-04 | Portfolio 0050, 2330, 2454 | Combined scorecard and curve, total trade count; one line per symbol with weight, final equity, return, drawdown, trades; 3×3 matrix labelled on both edges | Done |
+| C28 | US-04 | Correlation null | "—" | Done |
+| C29 | US-04 | Portfolio in DCA | No combined comparison; each line has its own costs and reduction | Done |
+| C30 | US-04 | Closed trade, purchase, deposit of 2330 | Each line shows 2330 | Done |
+| C31 | US-04 | Portfolio run; failed portfolio run | "Portfolio · 0050, 2330, 2454"; the reason names 2454 | Done |
 | C32 | US-02 | 50/30/20 of three symbols | One request; no `symbol`; weights "0.5", "0.3", "0.2" | Pending |
 | C33 | US-02 | Totals 99.9, 100.1, 99.89, 100.11 | Sent, sent, refused naming 99.89%, refused naming 100.11% | Pending |
 | C34 | US-02 | 2330 at 0, blank, negative | Refused: the weight of 2330 must be greater than zero | Pending |

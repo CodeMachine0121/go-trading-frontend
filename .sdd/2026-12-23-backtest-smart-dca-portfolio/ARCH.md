@@ -82,7 +82,7 @@
 | `DcaBaselineComparisonDomain` | Domain model | The four comparison figures, "N/A" and colour. Used by the DCA report and by symbol lines | US-03, US-04 |
 | `BacktestDcaReportDomain` | Domain model | → `BacktestDcaReportDto`; "cannot be computed", "N/A", purchase reasons | US-03 |
 | `BacktestPortfolioReportDomain` | Domain model | → `BacktestPortfolioReportDto`; weights as percent, "—" for a missing correlation | US-04 |
-| `BacktestDcaReportDto`, `DcaBaselineComparisonDto`, `DcaMonthlyStatDto`, `DcaDepositDto`, `DcaOrderDto`, `BacktestPortfolioReportDto`, `PortfolioSymbolResultDto` | DTO | Display-ready strings and tones; times stay `Date` | US-03, US-04 |
+| `BacktestDcaReportDto`, `DcaBaselineComparisonDto`, `DcaMonthlyStatDto`, `DcaDepositDto`, `DcaOrderDto`, `BacktestPortfolioReportDto`, `PortfolioSymbolResultDto`, `PortfolioCorrelationRowDto` | DTO | Display-ready strings and tones; times stay `Date` | US-03, US-04 |
 
 `JournalNumberDomain` is not used: it groups thousands and writes `−`, while backtest reports do neither.
 

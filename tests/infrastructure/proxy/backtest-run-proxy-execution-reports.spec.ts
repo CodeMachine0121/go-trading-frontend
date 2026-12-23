@@ -123,3 +123,82 @@ describe('BacktestRunProxy 定期定額累積的成績單', () => {
     expect((await readResult(PLAIN_RESULT)).dcaReport).toBeNull()
   })
 })
+
+const CLOSED_TRADE = {
+  direction: 'long', entryTime: '2026-01-05T01:00:00Z', entryPrice: '1000', exitTime: '2026-02-05T01:00:00Z', exitPrice: '1100',
+  stake: '5000', profit: '500',
+}
+
+const PORTFOLIO_BLOCK = {
+  portfolio: { symbols: ['0050', '2330'], weights: ['0.6', '0.4'] },
+  totalTradeCount: 7,
+  correlationMatrix: [[1, null], [null, 1]],
+  symbolResults: [
+    {
+      symbol: '0050', weight: '0.6',
+      summary: { finalEquity: '60500.123456789012345678', totalReturnRate: 0.21, maximumDrawdown: 0.065, positionOpenCount: 3 },
+    },
+    {
+      symbol: '2330', weight: '0.4',
+      summary: { finalEquity: '38400', totalReturnRate: 0.28, maximumDrawdown: 0.091, positionOpenCount: 4 },
+      dcaBaselineComparison: DCA_BLOCK.dcaBaselineComparison,
+    },
+  ],
+}
+
+describe('BacktestRunProxy 投資組合的成績單', () => {
+  it('每一格都讀進來，金額與權重不失精度', async () => {
+    const report = (await readResult({ ...PLAIN_RESULT, ...PORTFOLIO_BLOCK })).portfolioReport!
+
+    expect(report.totalTradeCount).toBe(7)
+    expect(report.symbols).toEqual(['0050', '2330'])
+    expect(report.correlationMatrix).toEqual([[1, null], [null, 1]])
+    expect(report.symbolResults).toEqual([
+      expect.objectContaining({
+        symbol: '0050',
+        weight: new Decimal('0.6'),
+        finalEquity: new Decimal('60500.123456789012345678'),
+        totalReturnRate: 0.21,
+        maximumDrawdown: 0.065,
+        tradeCount: 3,
+        baselineComparison: null,
+      }),
+      expect.objectContaining({
+        symbol: '2330', baselineComparison: expect.objectContaining({ strategyAverageEntryPrice: new Decimal('171.85') }),
+      }),
+    ])
+  })
+
+  it('清單是 null 時讀成空的', async () => {
+    const report = (await readResult({
+      ...PLAIN_RESULT, ...PORTFOLIO_BLOCK, correlationMatrix: null, symbolResults: null,
+    })).portfolioReport!
+
+    expect(report.correlationMatrix).toEqual([])
+    expect(report.symbolResults).toEqual([])
+  })
+
+  it('每一筆交易帶著它的標的；一個標的的成績單不說，也沒有這一塊', async () => {
+    const portfolio = await readResult({
+      ...PLAIN_RESULT, ...PORTFOLIO_BLOCK, closedTrades: [{ ...CLOSED_TRADE, symbol: '2330' }],
+    })
+    const single = await readResult({ ...PLAIN_RESULT, closedTrades: [CLOSED_TRADE] })
+
+    expect(portfolio.closedTrades[0]!.symbol).toBe('2330')
+    expect(single.closedTrades[0]!.symbol).toBeNull()
+    expect(single.portfolioReport).toBeNull()
+  })
+})
+
+describe('BacktestRunProxy 輪次的執行模式', () => {
+  it.each([
+    [{ executionMode: 'dcaAccumulation' }, 'dcaAccumulation'],
+    [{ executionMode: 'singlePosition' }, 'singlePosition'],
+    [{}, 'singlePosition'],
+  ])('交易服務給 %o 時讀成 %s', async (declared, executionMode) => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ ...queuedRunWire(declared), result: null }))
+
+    expect((await new BacktestRunProxy('http://localhost:8080', signedInSessionStorage()).getRun(40)).executionMode)
+      .toBe(executionMode)
+  })
+})
