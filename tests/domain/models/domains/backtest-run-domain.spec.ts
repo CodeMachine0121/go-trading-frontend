@@ -50,6 +50,28 @@ describe('BacktestRunDomain 要跑什麼', () => {
   it('現貨的只有標的與刻度', () => {
     expect(buildBacktestRun().toDomain().toDto().description.in('zh-TW')).toBe('BTCUSDT · 一小時')
   })
+
+  it.each([
+    ['dcaAccumulation', '0050', '定期定額累積 · 0050 · 一天', 'DCA accumulation · 0050 · 1 day'],
+    ['dcaAccumulation', '0050,2330', '定期定額累積 · 投資組合 · 0050、2330 · 一天', 'DCA accumulation · Portfolio · 0050, 2330 · 1 day'],
+    ['singlePosition', '0050,2330,2454', '投資組合 · 0050、2330、2454 · 一天', 'Portfolio · 0050, 2330, 2454 · 1 day'],
+    ['singlePosition', '0050', '0050 · 一天', '0050 · 1 day'],
+    // 這個選項出現以前存下的那一筆：讀起來就是單一倉位。
+    [undefined, '0050', '0050 · 一天', '0050 · 1 day'],
+  ])('執行模式 %s、標的 %s → %s', (executionMode, symbol, chinese, english) => {
+    const { description } = buildBacktestRun({ executionMode, symbol, interval: '1d' }).toDomain().toDto()
+
+    expect(description.in('zh-TW')).toBe(chinese)
+    expect(description.in('en')).toBe(english)
+  })
+
+  it('投資組合失敗時，原因說得出是哪一個標的', () => {
+    const dto = buildBacktestRun({
+      status: 'failed', symbol: '0050,2330,2454', failureReason: '2454 在這段期間沒有 K 線',
+    }).toDomain().toDto()
+
+    expect(dto.outcome?.in('zh-TW')).toContain('2454')
+  })
 })
 
 describe('BacktestRunDomain 結束之後那一句', () => {

@@ -5,6 +5,7 @@ import type { BacktestRunStatus } from '~/domain/models/vo/backtest-run-status-v
 import type { BacktestRunStatusTone } from '~/domain/models/vo/backtest-run-status-tone-vo'
 import { LocalizedTextVo } from '~/domain/models/vo/localized-text-vo'
 import { UntranslatedTextVo } from '~/domain/models/vo/untranslated-text-vo'
+import { ExecutionModeDomain } from '~/domain/models/domains/execution-mode-domain'
 import { AggregationIntervalDomain } from '~/domain/models/domains/aggregation-interval-domain'
 import { ContractTradingModeDomain } from '~/domain/models/domains/contract-trading-mode-domain'
 import { BacktestRunStatusDomain } from '~/domain/models/domains/backtest-run-status-domain'
@@ -14,6 +15,7 @@ import { WalkForwardEfficiencyDomain } from '~/domain/models/domains/walk-forwar
 
 const PART_SEPARATOR = new LocalizedTextVo(' · ', ' · ')
 const RATE_FRACTION_DIGITS = 1
+const PORTFOLIO_SYMBOL_SEPARATOR = new LocalizedTextVo('、', ', ')
 const AXIS_SEPARATOR = new LocalizedTextVo(' × ', ' × ')
 
 /**
@@ -63,6 +65,9 @@ export class BacktestRunDomain {
    * `參數掃描 · 均線週期 × 止損距離 · 6 格 · BTCUSDT · 1 小時`。
    *
    * 滾動驗證也帶著參數掃描，但先認它：`滾動驗證 · 6 個窗格 · BTCUSDT · 1 小時`。
+   *
+   * 定期定額累積先說它是；好幾個標的先說它是投資組合：
+   * `定期定額累積 · 投資組合 · 0050、2330 · 一天`。單一倉位、一個標的不另外標。
    */
   get description(): LocalizedTextVo {
     const parameterSweep = this.run.parameterSweep
@@ -81,9 +86,15 @@ export class BacktestRunDomain {
             new LocalizedTextVo(`${parameterSweep.cellCount} 格`, `${parameterSweep.cellCount} cells`),
           ]
 
+    const executionMode = new ExecutionModeDomain(this.run.executionMode)
+    // 投資組合的標的以逗號連在一起；一個標的的名字裡從來沒有逗號。
+    const symbols = this.run.symbol.split(',').map(symbol => new UntranslatedTextVo(symbol.trim()))
+
     return PART_SEPARATOR.join([
       ...leadingParts,
-      new UntranslatedTextVo(this.run.symbol),
+      executionMode.accumulates ? executionMode.label() : null,
+      symbols.length > 1 ? new LocalizedTextVo('投資組合', 'Portfolio') : null,
+      PORTFOLIO_SYMBOL_SEPARATOR.join(symbols),
       new AggregationIntervalDomain(this.run.interval).label(),
       this.run.leverage === null ? null : new UntranslatedTextVo(`${this.run.leverage.toString()}x`),
       this.run.tradingMode === null ? null : new ContractTradingModeDomain(this.run.tradingMode).label(),
